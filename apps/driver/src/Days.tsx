@@ -385,7 +385,7 @@ export function RouteView({ route, sending, onAcknowledge, marking, tracking, ke
     {marking && route.status === "en_curso" && <>
       <p>Recorrido en curso.</p>
       <TrackingStatus state={tracking} />
-      {keepScreenOn && <p role="alert">{KEEP_SCREEN_ON_NOTICE}</p>}
+      <p role={keepScreenOn ? "alert" : undefined}>{KEEP_SCREEN_ON_NOTICE}</p>
       <button type="button" disabled={marking.sending} onClick={() => marking.onClose(route)}>Close Recorrido</button>
       {marking.refusedClose?.routeId === route.routeId && <CloseRefusal transfers={stillOpen(route, marking.refusedClose.transfers, marking)} />}
     </>}

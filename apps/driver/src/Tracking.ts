@@ -9,7 +9,7 @@ export const FLUSH_INTERVAL_MS = 30_000;
 export const MAX_ACCURACY_METERS = 100;
 export const MAX_BATCH_SIZE = 100;
 
-export const TRACKING_ACTIVE_TEXT = "Seguimiento activo";
+export const TRACKING_ACTIVE_TEXT = "Seguimiento activo. Esto no confirma que la Oficina haya recibido tu ubicación.";
 export const LOCATION_PERMISSION_NOTICE = "Activá la ubicación para que la Oficina vea tu recorrido";
 export const GPS_UNAVAILABLE_NOTICE = "Sin señal de GPS: no se puede obtener tu ubicación";
 
