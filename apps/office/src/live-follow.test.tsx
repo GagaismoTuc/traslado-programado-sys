@@ -1,0 +1,255 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import type { LiveRoute, LiveStop } from "@traslado/api";
+import { LIVE_REFRESH_MS, LiveMapPage } from "./LiveMapPage";
+
+class DomNode {
+  parentNode: DomNode | null = null;
+  childNodes: DomNode[] = [];
+  style = {};
+  namespaceURI = "http://www.w3.org/1999/xhtml";
+  attrs = new Map<string, string>();
+  listeners = new Map<string, Set<EventListener>>();
+  constructor(public nodeName: string, public nodeType = 1, public nodeValue = "") {}
+  get ownerDocument() { return document; }
+  get tagName() { return this.nodeName; }
+  get firstChild() { return this.childNodes[0] ?? null; }
+  get lastChild(): DomNode | null { return this.childNodes.at(-1) ?? null; }
+  get nextSibling(): DomNode | null {
+    const siblings = this.parentNode?.childNodes ?? [];
+    return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
+  get textContent(): string {
+    return this.nodeType === 3 ? this.nodeValue : this.childNodes.map(child => child.textContent).join("");
+  }
+  set textContent(value: string) {
+    for (const child of [...this.childNodes]) this.removeChild(child);
+    if (value) this.appendChild(new DomNode("#text", 3, value));
+  }
+  appendChild(child: DomNode) { return this.insertBefore(child, null); }
+  insertBefore(child: DomNode, before: DomNode | null) {
+    child.parentNode?.removeChild(child);
+    child.parentNode = this;
+    this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, child);
+    return child;
+  }
+  removeChild(child: DomNode) {
+    if (child.parentNode !== this) throw new Error("Not a child");
+    this.childNodes.splice(this.childNodes.indexOf(child), 1);
+    child.parentNode = null;
+  }
+  setAttribute(key: string, value: string) { this.attrs.set(key, String(value)); }
+  removeAttribute(key: string) { this.attrs.delete(key); }
+  getAttribute(key: string) { return this.attrs.get(key) ?? null; }
+  addEventListener(type: string, listener: EventListener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(listener);
+  }
+  removeEventListener(type: string, listener: EventListener) { this.listeners.get(type)?.delete(listener); }
+  find(testId: string): DomNode | undefined {
+    if (this.getAttribute("data-testid") === testId) return this;
+    for (const child of this.childNodes) {
+      const match = child.find(testId);
+      if (match) return match;
+    }
+  }
+}
+
+type Point = [number, number];
+const centers: Point[] = [];
+const markers = new Set<TestMarker>();
+class TestMarker {
+  point!: Point;
+  constructor(public options: { element: HTMLElement }) {}
+  setLngLat(point: Point) { this.point = point; return this; }
+  setPopup() { return this; }
+  addTo() { markers.add(this); return this; }
+  remove() { markers.delete(this); }
+}
+
+let map: TestMap;
+class TestMap extends EventTarget {
+  constructor() { super(); map = this; }
+  on(type: string, callback: EventListener) { this.addEventListener(type, callback); }
+  off(type: string, callback: EventListener) { this.removeEventListener(type, callback); }
+  emit(type: string, originalEvent?: Event) {
+    this.dispatchEvent(Object.assign(new Event(type), { originalEvent }));
+  }
+  easeTo({ center }: { center: Point }) {
+    centers.push(center);
+    for (const type of ["movestart", "move", "moveend"]) this.emit(type);
+  }
+  getLayer() { return undefined; }
+  getSource() { return undefined; }
+  remove() {}
+}
+
+vi.mock("maplibre-gl", () => ({
+  Map: TestMap, Marker: TestMarker, setWorkerUrl: vi.fn(),
+  Popup: class { setDOMContent() { return this; } },
+}));
+vi.mock("maplibre-gl/dist/maplibre-gl-worker.mjs?url", () => ({ default: "synthetic" }));
+vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
+vi.mock("./OfficeNav", () => ({ OfficeNav: () => null }));
+vi.mock("./api", () => ({
+  send: async () => {
+    if (routes === null) throw new Error("offline");
+    return Response.json({ routes });
+  },
+  redirectUnauthorized: async () => false,
+  fetchRouteTrail: async () => [],
+}));
+
+function route(id: number, longitude: number | null, stops: LiveStop[] = []): LiveRoute {
+  return {
+    id, status: "en_curso", driver: { id, name: `Test ${id}` }, vehicle: { id, plate: `TEST${id}` },
+    color: "#123456", childrenOnBoard: 0, passengersOnBoard: [], lastMarca: null,
+    geometry: [], stops, nextStop: null,
+    currentPosition: longitude === null ? null : {
+      source: "posicion", longitude, latitude: id, accuracyMeters: 5,
+      phoneTime: new Date().toISOString(), phoneTimeHhmi: "08:00",
+    },
+  };
+}
+
+let routes: LiveRoute[] | null;
+let container: DomNode;
+let root: Root;
+async function mount(passenger?: LiveStop) {
+  vi.useFakeTimers({ now: new Date("2030-01-02T11:00:00Z"), toFake: ["Date", "setInterval", "clearInterval"] });
+  const win = { HTMLIFrameElement: class {}, HTMLElement: DomNode, Node: DomNode };
+  const doc = Object.assign(new DomNode("#document", 9), {
+    defaultView: win, body: new DomNode("BODY"), documentElement: new DomNode("HTML"),
+    createElement: (tag: string) => new DomNode(tag.toUpperCase()),
+    createTextNode: (value: string) => new DomNode("#text", 3, value),
+    createComment: (value: string) => new DomNode("#comment", 8, value),
+  });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("window", Object.assign(win, { document: doc }));
+  vi.stubGlobal("document", doc);
+  container = doc.body.appendChild(new DomNode("DIV"));
+  routes = [route(1, 10, passenger ? [passenger] : []), route(2, 20)];
+  root = createRoot(container as unknown as Element);
+  await act(async () => {
+    root.render(<LiveMapPage initialFollow={passenger && { kind: "passenger", passengerId: passenger.passengerId }} />);
+  });
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    map.emit("load");
+  });
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  centers.length = 0;
+  markers.clear();
+});
+
+async function follow() {
+  const target = container.find("follow-route-1");
+  expect(target?.textContent).toBe("Seguir");
+  await act(async () => {
+    const click = new Event("click", { bubbles: true });
+    Object.defineProperty(click, "target", { value: target });
+    container.listeners.get("click")?.forEach(listener => listener(click));
+  });
+}
+
+async function refresh(next: LiveRoute[] | null) {
+  routes = next;
+  await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_REFRESH_MS); });
+}
+
+function vehicles() {
+  return [...markers].filter(marker => marker.options.element.className === "live-vehicle-marker")
+    .map(marker => marker.point);
+}
+
+const label = () => container.find("follow-label")?.textContent;
+const following = "Siguiendo al Recorrido #1";
+
+it("keeps the selected route centered through live polls, reordering, resize and programmatic zoom", async () => {
+  await mount();
+  expect(centers).toEqual([]);
+  await follow();
+  expect(label()).toBe(following);
+  expect(centers).toEqual([[10, 1]]);
+  await act(async () => {
+    for (const type of ["movestart", "move", "resize", "moveend", "zoomstart", "zoom", "zoomend"]) map.emit(type);
+  });
+  for (const x of [11, 12, 13]) {
+    await refresh([route(2, x + 10), route(1, x)]);
+    expect(label()).toBe(following);
+    expect(container.find("route-age-1")?.textContent).toBe("en vivo");
+    expect(vehicles()).toEqual([[x + 10, 2], [x, 1]]);
+    expect(centers.at(-1)).toEqual([x, 1]);
+  }
+  expect(centers).toEqual([[10, 1], [11, 1], [12, 1], [13, 1]]);
+});
+
+it.each([["dragstart", "mousemove"], ["zoomstart", "wheel"]])(
+  "stops on manual %s, updates markers independently and waits for Seguir",
+  async (type, input) => {
+    await mount();
+    await follow();
+    expect(label()).toBe(following);
+    await act(async () => { map.emit(type, new Event(input)); });
+    expect(label()).toBeUndefined();
+    expect(container.textContent).not.toContain("Dejar de seguir");
+    await refresh([route(1, 11)]);
+    expect(label()).toBeUndefined();
+    expect(vehicles()).toEqual([[11, 1]]);
+    expect(centers).toEqual([[10, 1]]);
+    await follow();
+    expect(label()).toBe(following);
+    await refresh([route(1, 12)]);
+    expect(centers).toEqual([[10, 1], [11, 1], [12, 1]]);
+  },
+);
+
+it("distinguishes missing position, missing route and network failure without switching vehicles", async () => {
+  await mount();
+  await follow();
+  await refresh([route(1, null), route(2, 21)]);
+  expect(label()).toBe("Sin posición todavía");
+  expect(container.find("route-position-1")).toBeUndefined();
+  expect(vehicles()).toEqual([[21, 2]]);
+  expect(centers).toEqual([[10, 1]]);
+  await refresh([route(2, 22)]);
+  expect(label()).toBeUndefined();
+  expect(container.textContent).toContain("Dejar de seguir");
+  expect(vehicles()).toEqual([[22, 2]]);
+  expect(centers).toEqual([[10, 1]]);
+  await refresh([route(1, 13)]);
+  expect(label()).toBe(following);
+  expect(centers).toEqual([[10, 1], [13, 1]]);
+  await refresh(null);
+  expect(container.textContent).toContain("Error de conexión");
+  expect(label()).toBe(following);
+  expect(vehicles()).toEqual([[13, 1]]);
+  expect(centers).toEqual([[10, 1], [13, 1]]);
+  await refresh([route(2, 25), route(1, 15)]);
+  expect(container.textContent).not.toContain("Error de conexión");
+  expect(label()).toBe(following);
+  expect(vehicles()).toEqual([[25, 2], [15, 1]]);
+  expect(centers).toEqual([[10, 1], [13, 1], [15, 1]]);
+});
+
+it("keeps following a passenger from planned pickup to boarding", async () => {
+  const pickup: LiveStop = {
+    id: 5, position: 1, transferId: 8, passengerId: 9, passengerName: "Test A", placeName: "Test B",
+    kind: "pickup", targetTime: "08:10", plannedTime: "08:05", eta: null, delivered: null,
+    longitude: 30, latitude: 3, status: "planificado", completed: false,
+  };
+  await mount(pickup);
+  expect(label()).toBe("Lo busca el Recorrido #1, 08:05 planificada");
+  const highlighted = () => [...markers].filter(m => m.options.element.className.includes("highlighted"));
+  expect(highlighted().map(m => m.point)).toEqual([[30, 3]]);
+  await refresh([route(2, 21), route(1, 11, [{ ...pickup, status: "subio", completed: true }])]);
+  expect(label()).toBe("A bordo del Recorrido #1 (Chofer Test 1)");
+  expect(highlighted()).toEqual([]);
+  expect(centers).toEqual([[10, 1], [11, 1]]);
+});
