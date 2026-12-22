@@ -2,9 +2,8 @@
 // does not stop when the phone would lock (ADR 0001). The system drops the lock when the app hides; it is asked again
 // on return. Without the Screen Wake Lock API, or when the request is refused, the app asks the Chofer to keep it on.
 
-export const KEEP_SCREEN_ON_NOTICE = "Dejá la pantalla encendida y la app abierta para que la Oficina te siga";
+export const KEEP_SCREEN_ON_NOTICE = "Mantené la app visible y la pantalla encendida. Si ocultás la app o bloqueás la pantalla, se pausa el seguimiento GPS.";
 
-/** idle: no Recorrido en curso; held: the screen Wake Lock was granted; unavailable: show the notice. Hiding the app changes nothing. */
 export type ScreenWakeState = "idle" | "held" | "unavailable";
 
 export type ScreenWakeLockSentinel = Pick<EventTarget, "addEventListener" | "removeEventListener"> & {

@@ -932,13 +932,14 @@ describe("Seguimiento in the driver app", () => {
       <DayView title="Today" day={day} sending={false} onAcknowledge={() => undefined} marking={sampleMarking()} tracking={{ routeId: 9, state: "active" }} />,
     );
     expect(withTracking.match(new RegExp(TRACKING_ACTIVE_TEXT, "g"))).toHaveLength(1);
-    expect(withoutTracking).not.toContain(KEEP_SCREEN_ON_NOTICE);
-    expect(withTracking).not.toContain(KEEP_SCREEN_ON_NOTICE);
+    expect(withoutTracking).toContain(KEEP_SCREEN_ON_NOTICE);
+    expect(withTracking).toContain(KEEP_SCREEN_ON_NOTICE);
 
     const withNotice = renderToStaticMarkup(
       <DayView title="Today" day={day} sending={false} onAcknowledge={() => undefined} marking={sampleMarking()} tracking={{ routeId: 9, state: "active", keepScreenOn: true }} />,
     );
-    expect(withNotice.match(new RegExp(KEEP_SCREEN_ON_NOTICE, "g"))).toHaveLength(1);
+    expect(withNotice.split(KEEP_SCREEN_ON_NOTICE)).toHaveLength(2);
+    expect(withNotice).toContain(`<p role="alert">${KEEP_SCREEN_ON_NOTICE}</p>`);
     expect(withNotice).toContain("Close Recorrido");
   });
 
@@ -1288,7 +1289,6 @@ describe("Pantalla encendida durante el Recorrido en curso", () => {
     expect(lock.request).toHaveBeenCalledTimes(1);
     stop();
 
-    // Mounted app with the Recorrido en curso: one active screen Wake Lock and no notice.
     const appLock = fakeWakeLock();
     const app = await mountApp(<DriverHome apiUrl="https://api.example" userId={1} onSignedOut={vi.fn()} />, {
       geolocation: fakeGeolocation().geolocation,
@@ -1300,7 +1300,8 @@ describe("Pantalla encendida durante el Recorrido en curso", () => {
       expect(appLock.request).toHaveBeenCalledWith("screen");
       expect(appLock.held()).toHaveLength(1);
       expect(app.container.textContent).toContain("Recorrido en curso.");
-      expect(app.container.textContent).not.toContain(KEEP_SCREEN_ON_NOTICE);
+      expect(app.container.textContent).toContain(KEEP_SCREEN_ON_NOTICE);
+      expect(app.container.textContent).toContain("Seguimiento activo. Esto no confirma que la Oficina haya recibido tu ubicación.");
     } finally {
       await app.unmount();
     }
@@ -1336,7 +1337,96 @@ describe("Pantalla encendida durante el Recorrido en curso", () => {
       expect(lock.request).toHaveBeenCalledTimes(2);
       expect(lock.request).toHaveBeenLastCalledWith("screen");
       expect(lock.held()).toEqual([lock.sentinels[1]]);
+      expect(app.container.textContent).toContain(KEEP_SCREEN_ON_NOTICE);
+    } finally {
+      await app.unmount();
+    }
+  });
+
+  it("resumes once after each two-minute pause and retries offline samples with their original phone time", async () => {
+    const geo = fakeGeolocation();
+    const lock = fakeWakeLock();
+    const transport = wakeFetch({ status: "en_curso", marks: [], loggedOut: false });
+    const batches: PositionSample[][] = [];
+    let offline = true;
+    const app = await mountApp(<SignedInHarness />, {
+      geolocation: geo.geolocation,
+      wakeLock: lock.wakeLock,
+      fetchImpl: async (input, init) => {
+        if (String(input).endsWith("/positions")) {
+          batches.push(JSON.parse(String(init?.body)).positions);
+          if (offline) throw new TypeError("offline");
+        }
+        return transport(input, init);
+      },
+    });
+    const visibility = async (state: "visible" | "hidden") => {
+      app.doc.visibilityState = state;
+      await act(async () => {
+        app.doc.dispatchEvent({ type: "visibilitychange" });
+        app.doc.dispatchEvent({ type: "visibilitychange" });
+      });
+      await app.flushWork();
+    };
+    const advance = async (ms: number) => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    };
+    const capture = () => {
+      geo.emit(1, 2, 10, Date.now());
+      return [{ lat: 1, lng: 2, accuracyMeters: 10, phoneTime: new Date().toISOString() }];
+    };
+    try {
+      const initial = capture();
+      await advance(30_000);
+      expect(batches).toEqual([initial]);
+      const expected = [initial, initial];
+      for (const cycle of [1, 2]) {
+        await visibility("hidden");
+        expect(geo.cleared).toHaveLength(cycle);
+        expect(geo.clearWatch).toHaveBeenLastCalledWith(cycle);
+        expect(lock.held()).toHaveLength(0);
+        expect(app.container.textContent).not.toContain(TRACKING_ACTIVE_TEXT);
+        capture();
+        offline = false;
+        const before = batches.length;
+        await advance(120_000);
+        expect(batches).toHaveLength(before);
+        await visibility("visible");
+        expect(geo.watchPosition).toHaveBeenCalledTimes(cycle + 1);
+        expect(lock.request).toHaveBeenCalledTimes(cycle + 1);
+        expect(lock.held()).toHaveLength(1);
+        expect(app.container.textContent).toContain(TRACKING_ACTIVE_TEXT);
+        expect(batches).toEqual(expected);
+        expected.push(capture());
+        await advance(30_000);
+        expect(batches).toEqual(expected);
+      }
+    } finally {
+      await app.unmount();
+    }
+  });
+
+  it.each(["Close Recorrido", "Cerrar sesión"])("ignores late readings and visibility changes after %s", async (action) => {
+    const geo = fakeGeolocation();
+    const lock = fakeWakeLock();
+    const fetchImpl = wakeFetch({ status: "en_curso", marks: [], loggedOut: false });
+    const app = await mountApp(<SignedInHarness />, { geolocation: geo.geolocation, wakeLock: lock.wakeLock, fetchImpl });
+    try {
+      await app.click(action);
+      expect(geo.cleared).toEqual([1]);
+      await act(async () => {
+        app.doc.visibilityState = "hidden";
+        app.doc.dispatchEvent({ type: "visibilitychange" });
+        app.doc.visibilityState = "visible";
+        app.doc.dispatchEvent({ type: "visibilitychange" });
+        geo.emit(1, 2, 10, Date.now());
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(geo.watchPosition).toHaveBeenCalledTimes(1);
+      expect(lock.request).toHaveBeenCalledTimes(1);
       expect(app.container.textContent).not.toContain(KEEP_SCREEN_ON_NOTICE);
+      expect(await indexedDbStore().positions()).toEqual([]);
+      expect(vi.mocked(fetchImpl).mock.calls.some(([url]) => String(url).endsWith("/positions"))).toBe(false);
     } finally {
       await app.unmount();
     }
@@ -1394,7 +1484,7 @@ describe("Pantalla encendida durante el Recorrido en curso", () => {
   });
 
   it("shows the keep-screen-on notice when Wake Lock is unsupported or refused, and never blocks Marcas", async () => {
-    expect(KEEP_SCREEN_ON_NOTICE).toBe("Dejá la pantalla encendida y la app abierta para que la Oficina te siga");
+    expect(KEEP_SCREEN_ON_NOTICE).toBe("Mantené la app visible y la pantalla encendida. Si ocultás la app o bloqueás la pantalla, se pausa el seguimiento GPS.");
 
     for (const mode of ["missing", "reject", "throw"] as const) {
       const states: ScreenWakeState[] = [];
