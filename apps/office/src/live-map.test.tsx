@@ -399,9 +399,16 @@ describe("Office live map and ETAs", () => {
       getLayer: (id: string) => layers.get(id),
       removeLayer: vi.fn((id: string) => { layers.delete(id); }),
       addLayer: vi.fn((layer: any) => { layers.set(layer.id, layer); }),
+      moveLayer: vi.fn((id: string) => {
+        const layer = layers.get(id);
+        layers.delete(id);
+        layers.set(id, layer);
+      }),
       getSource: (id: string) => sources.get(id),
       removeSource: vi.fn((id: string) => { sources.delete(id); }),
-      addSource: vi.fn((id: string, source: any) => { sources.set(id, source); }),
+      addSource: vi.fn((id: string, source: any) => {
+        sources.set(id, { ...source, setData(data: unknown) { this.data = data; } });
+      }),
       setPaintProperty: vi.fn(),
     };
 
@@ -723,11 +730,11 @@ describe("Office live map and ETAs", () => {
 
     const { map, layers, sources } = createMockMap();
     updateMapTrail(map, [route], { routeId: 7, points: trailPoints }, { current: null });
-    expect(layers.get("route-trail-layer-7")?.paint["line-color"]).toBe("#2e5aa8");
+    expect(layers.get("route-trail-layer-7")?.paint["circle-color"]).toBe("#2e5aa8");
     expect(sources.get("route-trail-7")?.data.geometry.coordinates).toEqual([[-65.21, -26.83], [-65.2, -26.82], [-65.19, -26.81]]);
   });
 
-  it("Criterio 1: draws the chosen Recorrido's Rastro as a solid line in its color, apart from the dashed planned line", () => {
+  it("#158: straight samples remain distinct above the overlapping dashed plan", () => {
     const { map, library, layers, sources } = createMockMap();
     const route = issue135Route();
     updateMapRoutes(map, library, [route], 7, { current: [] }, { current: new Set<number>() });
@@ -736,14 +743,73 @@ describe("Office live map and ETAs", () => {
     const planned = layers.get("route-layer-7");
     const trail = layers.get("route-trail-layer-7");
     expect(planned.paint["line-dasharray"]).toEqual([2, 2]);
-    expect(trail.type).toBe("line");
+    expect(trail.type).toBe("circle");
+    expect([...layers.keys()]).toEqual(["route-layer-7", "route-trail-layer-7"]);
+    expect(trail.paint["circle-stroke-color"]).toBe("#ffffff");
+    expect(trail.paint["circle-stroke-width"]).toBeGreaterThan(0);
+    expect(trail.paint["circle-radius"] * 2).toBeGreaterThan(planned.paint["line-width"]);
     expect(trail.source).toBe("route-trail-7");
-    expect(trail.paint["line-color"]).toBe("#2e5aa8");
+    expect(trail.paint["circle-color"]).toBe("#2e5aa8");
     expect(trail.paint["line-dasharray"]).toBeUndefined();
     expect(sources.get("route-trail-7")?.data.geometry).toEqual({
-      type: "LineString",
+      type: "MultiPoint",
       coordinates: [[-65.21, -26.83], [-65.2, -26.82], [-65.19, -26.81]],
     });
+  });
+
+  const a = { lng: 0, lat: 0, phoneTime: secondsAgo(10) };
+  const b = { lng: 0.001, lat: 0, phoneTime: secondsAgo(5) };
+  const c = { lng: 0.001, lat: 0.001, phoneTime: NOW };
+
+  it.each([
+    ["right-angle turn", a],
+    ["five-minute gap", { ...a, phoneTime: secondsAgo(300) }],
+  ] as const)("#158: %s shows only measured A and C, never B or a diagonal", (_, first) => {
+    const { map, layers, sources } = createMockMap();
+    const route = issue135Route({ geometry: [[0, 0], [0.001, 0], [0.001, 0.001]] });
+    updateMapTrail(map, [route], { routeId: 7, points: [first, c] }, { current: null });
+    expect(sources.get("route-trail-7").data.geometry).toEqual({
+      type: "MultiPoint", coordinates: [[0, 0], [0.001, 0.001]],
+    });
+    expect([...layers.values()].map(layer => layer.type)).toEqual(["circle"]);
+  });
+
+  it("#158: refresh keeps A B C in capture order above a newly loaded plan", async () => {
+    vi.useFakeTimers();
+    const { map, library, layers, sources } = createMockMap();
+    const route = issue135Route({ geometry: [[0, 0], [0.001, 0], [0.001, 0.001]] });
+    const rendered = { current: null };
+    const fetchTrail = vi.fn(async () => [a, b, c]).mockResolvedValueOnce([a, b]);
+    const stop = startTrailRefresh(7, fetchTrail, trail => updateMapTrail(map, [route], trail, rendered));
+    await vi.advanceTimersByTimeAsync(0);
+    const source = sources.get("route-trail-7");
+    expect(source.data.geometry.coordinates).toEqual([[0, 0], [0.001, 0]]);
+    updateMapRoutes(map, library, [route], 7, { current: [] }, { current: new Set<number>() });
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_MS);
+    stop();
+    expect(source.data.geometry).toEqual({
+      type: "MultiPoint", coordinates: [[0, 0], [0.001, 0], [0.001, 0.001]],
+    });
+    expect([...layers.keys()]).toEqual(["route-layer-7", "route-trail-layer-7"]);
+    expect(sources.get("route-line-7").data.geometry).toEqual({ type: "LineString", coordinates: route.geometry });
+  });
+
+  it("#158: one sample draws one point and an empty refresh clears it", () => {
+    const { map, layers, sources } = createMockMap();
+    const route = issue135Route();
+    const rendered = { current: null };
+    updateMapTrail(map, [route], { routeId: 7, points: [a] }, rendered);
+    expect(sources.get("route-trail-7")?.data.geometry).toEqual({ type: "MultiPoint", coordinates: [[0, 0]] });
+    expect(layers.get("route-trail-layer-7").type).toBe("circle");
+    updateMapTrail(map, [route], { routeId: 7, points: [] }, rendered);
+    expect(layers.size).toBe(0);
+    expect(sources.size).toBe(0);
+  });
+
+  it("#158: the map legend distinguishes measurements from the plan", () => {
+    expect(renderPanel(issue135Route())).toContain(
+      "Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.",
+    );
   });
 
   it("Criterio 3: refetches the Rastro on every 15 s map refresh until the selection ends", async () => {
@@ -779,7 +845,7 @@ describe("Office live map and ETAs", () => {
     updateMapTrail(map, [first, second], { routeId: 8, points: trailPoints }, renderedTrail);
     expect(layers.has("route-trail-layer-7")).toBe(false);
     expect(sources.has("route-trail-7")).toBe(false);
-    expect(layers.get("route-trail-layer-8")?.paint["line-color"]).toBe("#bf4520");
+    expect(layers.get("route-trail-layer-8")?.paint["circle-color"]).toBe("#bf4520");
 
     // Date changed (no Recorrido chosen): no Rastro remains.
     updateMapTrail(map, [], null, renderedTrail);

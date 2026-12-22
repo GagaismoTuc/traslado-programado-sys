@@ -232,6 +232,7 @@ export function bindManualMoveStop(map: Pick<FollowMapLike, "on" | "off">, onSto
 export type MapInstanceLike = {
   getLayer(id: string): any;
   removeLayer(id: string): void;
+  moveLayer(id: string): void;
   getSource(id: string): any;
   removeSource(id: string): void;
   addSource(id: string, source: any): void;
@@ -316,7 +317,6 @@ export function updateMapRoutes(
             "line-color": route.color,
             "line-width": selectedRouteId === route.id ? 6 : 4,
             "line-opacity": selectedRouteId !== null && selectedRouteId !== route.id ? 0.4 : 0.85,
-            // The planned line is dashed; the Rastro (what the phone did) is the solid line.
             "line-dasharray": [2, 2],
           },
         });
@@ -391,10 +391,6 @@ export function updateMapRoutes(
   }
 }
 
-/**
- * Draws the chosen Recorrido's Rastro as a solid line in its color, and removes the Rastro of any previous
- * selection (another Recorrido, another date or none), the same way updateMapRoutes removes stale layers.
- */
 export function updateMapTrail(
   map: MapInstanceLike,
   routes: LiveRoute[],
@@ -402,7 +398,7 @@ export function updateMapTrail(
   renderedTrailRef: { current: number | null },
 ) {
   const route = trail ? routes.find((candidate) => candidate.id === trail.routeId) : undefined;
-  const drawId = trail && route && trail.points.length >= 2 ? trail.routeId : null;
+  const drawId = trail && route && trail.points.length > 0 ? trail.routeId : null;
 
   if (renderedTrailRef.current !== null && renderedTrailRef.current !== drawId) {
     const oldId = renderedTrailRef.current;
@@ -417,22 +413,29 @@ export function updateMapTrail(
   const geojson = {
     type: "Feature" as const,
     properties: { routeId: drawId },
-    geometry: { type: "LineString" as const, coordinates: trail.points.map((point) => [point.lng, point.lat]) },
+    geometry: { type: "MultiPoint" as const, coordinates: trail.points.map((point) => [point.lng, point.lat]) },
   };
   const existingSource = map.getSource(sourceId) as any;
   if (existingSource && typeof existingSource.setData === "function") {
     existingSource.setData(geojson);
-    if (map.getLayer(layerId)) map.setPaintProperty(layerId, "line-color", route.color);
+    if (map.getLayer(layerId)) {
+      map.setPaintProperty(layerId, "circle-color", route.color);
+      map.moveLayer(layerId);
+    }
     return;
   }
   if (existingSource) return;
   map.addSource(sourceId, { type: "geojson", data: geojson });
   map.addLayer({
     id: layerId,
-    type: "line",
+    type: "circle",
     source: sourceId,
-    layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": route.color, "line-width": 5, "line-opacity": 0.95 },
+    paint: {
+      "circle-color": route.color,
+      "circle-radius": 5,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 2,
+    },
   });
 }
 

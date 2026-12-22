@@ -390,6 +390,9 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
           data-testid="live-map-container"
           style={{ flex: "2 1 480px", minWidth: 0, borderRadius: "8px", overflow: "hidden", border: "1px solid #dee2e6" }}
         >
+          <p style={{ margin: "8px 12px" }}>
+            Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.
+          </p>
           <LiveMap
             routes={routes}
             selectedRouteId={selectedRouteId}
