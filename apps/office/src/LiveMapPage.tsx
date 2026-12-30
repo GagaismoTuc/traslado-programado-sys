@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import type { LiveDailyPlan, LiveRoute } from "@traslado/api";
 import { fetchRouteTrail, redirectUnauthorized, send, type TrailPoint } from "./api";
 import {
@@ -48,7 +48,9 @@ export function startTrailRefresh(
   };
 }
 
-const TAP_BUTTON = { minHeight: "44px", padding: "8px 14px", fontSize: "15px", cursor: "pointer" } as const;
+function statusLabel(status: string) {
+  return status === "subio" ? "Subió" : status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ");
+}
 
 /** Search of the day's Pasajeros by name; each match is a button that follows it. */
 export function PassengerSearch({
@@ -65,7 +67,18 @@ export function PassengerSearch({
   const matches = filterPassengers(passengers, query);
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="live-search">
+    <div
+      className="live-search"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          onQuery("");
+          input.current?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onQuery("");
+      }}
+    >
       <label>
         Buscar Pasajero
         <input
@@ -73,6 +86,7 @@ export function PassengerSearch({
           type="search"
           name="passenger-search"
           placeholder="Nombre"
+          size={16}
           autoComplete="off"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
@@ -82,18 +96,19 @@ export function PassengerSearch({
         matches.length === 0
           ? <p role="status">Ningún Pasajero del día coincide</p>
           : (
-            <ul>
+            <ul aria-label="Pasajeros encontrados" aria-live="polite">
               {matches.map((passenger) => (
                 <li key={passenger.id}>
                   <button
                     type="button"
                     data-testid={`passenger-${passenger.id}`}
+                    // Keep the search focused until click, even where buttons do not take mouse focus.
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       onChoose(passenger);
                       onQuery("");
                       input.current?.focus();
                     }}
-                    style={TAP_BUTTON}
                   >{passenger.name}</button>
                 </li>
               ))}
@@ -104,97 +119,113 @@ export function PassengerSearch({
   );
 }
 
-function RouteCard({ route, selected, refreshFailed, onSelect, onFollow }: {
+type Age = ReturnType<typeof positionAge>;
+
+function RouteCard({ route, selected, age, pickRef, onSelect, onFollow }: {
   route: LiveRoute;
   selected: boolean;
-  refreshFailed: boolean;
+  age: Age;
+  pickRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
   onFollow: () => void;
 }) {
-  const { id, currentPosition, lastMarca, nextStop, status } = route;
-  const age = currentPosition && positionAge(currentPosition, status, Date.now(), refreshFailed);
+  const { id, currentPosition } = route;
+  return (
+    <li
+      className={selected ? "route-card selected" : "route-card"}
+      data-testid={`route-card-${id}`}
+      style={{ "--route": route.color } as CSSProperties}
+    >
+      <button
+        ref={pickRef}
+        type="button"
+        className="route-pick"
+        data-testid={`select-route-${id}`}
+        aria-pressed={selected}
+        aria-controls="route-detail"
+        onClick={onSelect}
+      >
+        Recorrido #{id}
+        <small>
+          {age
+            ? <span className={age.stale ? "stale" : "recent"} data-testid={`route-age-${id}`}>{age.label}</span>
+            : currentPosition ? currentPositionLabel(currentPosition) : "Sin posición todavía"}
+        </small>
+      </button>
+      <button
+        type="button"
+        data-testid={`follow-route-${id}`}
+        aria-label={`Seguir al Recorrido #${id}`}
+        onClick={onFollow}
+      >Seguir</button>
+    </li>
+  );
+}
+
+function RouteDetail({ route, age }: { route: LiveRoute; age: Age }) {
+  const { id, currentPosition, lastMarca, nextStop } = route;
   const hasEstimate = lastMarca || currentPosition;
   return (
-    <li className={selected ? "route-card selected" : "route-card"} data-testid={`route-card-${id}`}>
+    <>
       <div className="live-row">
-        <button
-          type="button"
-          className="route-pick"
-          data-testid={`select-route-${id}`}
-          aria-pressed={selected}
-          onClick={onSelect}
-        >
-          <span style={{ backgroundColor: route.color }} aria-hidden="true" />
-          Recorrido #{id}
-        </button>
-        <span>{status[0]?.toUpperCase()}{status.slice(1).replaceAll("_", " ")}</span>
-        <button
-          type="button"
-          data-testid={`follow-route-${id}`}
-          aria-label={`Seguir al Recorrido #${id}`}
-          style={TAP_BUTTON}
-          onClick={onFollow}
-        >Seguir</button>
+        <h2>Recorrido #{id}</h2>
+        <span>{statusLabel(route.status)}</span>
+      </div>
+      <h3 data-testid={`route-vehicle-${id}`}>{route.vehicle.plate}</h3>
+      <p>Chofer: <span data-testid={`route-driver-${id}`}>{route.driver.name}</span></p>
+
+      <div className="live-detail-group">
+        <small>Posición</small>
+        <div className="live-row">
+          {currentPosition
+            ? <span data-testid={`route-position-${id}`}>{currentPositionLabel(currentPosition)}</span>
+            : <strong>Sin posición todavía</strong>}
+          {age && <strong className={age.stale ? "stale" : "recent"}>{age.label}</strong>}
+        </div>
       </div>
 
-      <div className="live-row">
-        <span>Vehículo: <strong data-testid={`route-vehicle-${id}`}>{route.vehicle.plate}</strong></span>
-        <span>Chofer: <span data-testid={`route-driver-${id}`}>{route.driver.name}</span></span>
-      </div>
-      <div className="route-position">
-        {currentPosition ? (
+      <div className="live-detail-group">
+        <small>Próxima parada</small>
+        <h3 data-testid={`route-next-stop-${id}`}>{nextStop?.placeName ?? "Sin paradas pendientes"}</h3>
+        {nextStop && (
           <>
-            <span>Posición: <span data-testid={`route-position-${id}`}>{currentPositionLabel(currentPosition)}</span></span>
-            {age && (
-              <span className={age.stale ? "stale" : "recent"} data-testid={`route-age-${id}`}>{age.label}</span>
-            )}
+            <p>{nextStop.passengerName} ({nextStop.kind === "pickup" ? "Subida" : "Bajada"})</p>
+            <div className="live-row route-time">
+              <strong>{hasEstimate ? "ETA:" : "Hora planificada:"}</strong>{" "}
+              <span data-testid={`route-eta-${id}`}>
+                {hasEstimate ? nextStop.eta ?? "No disponible" : nextStop.plannedTime}
+              </span>
+            </div>
           </>
-        ) : <strong>Sin posición todavía</strong>}
-      </div>
-      <div className="live-row">
-        <span className="route-next">
-          Próxima parada: <strong data-testid={`route-next-stop-${id}`}>
-            {nextStop
-              ? `${nextStop.passengerName} (${nextStop.kind === "pickup" ? "Subida" : "Bajada"}) - ${nextStop.placeName}`
-              : "Sin paradas pendientes"}
-          </strong>
-        </span>
-        <span className="route-time">
-          <strong>{hasEstimate ? "ETA:" : "Hora planificada:"}</strong>{" "}
-          <span data-testid={`route-eta-${id}`}>
-            {!nextStop ? "-" : hasEstimate ? nextStop.eta ?? "No disponible" : nextStop.plannedTime}
-          </span>
-        </span>
+        )}
       </div>
 
-      <div className="live-row">
-        <span className="route-next">
-          Pasajeros a bordo: <span data-testid={`route-boarded-${id}`}>{route.childrenOnBoard}</span>
-          {route.passengersOnBoard.length > 0 && (
-            <> · <span data-testid={`route-boarded-names-${id}`}>
-              {route.passengersOnBoard.map((passenger) => passenger.name).join(", ")}
-            </span></>
-          )}
-        </span>
-        <details>
-          <summary>Paradas ({route.stops.length})</summary>
-          {lastMarca && <p>Última marca: {lastMarca.kind} a las {lastMarca.phoneTimeHhmi}</p>}
-          <ol>
-            {route.stops.map((stop) => (
-              <li key={stop.id}>
-                <strong>{stop.passengerName}</strong> ({stop.kind === "pickup" ? "Subida" : "Bajada"}): {stop.placeName}
-                <div>
-                  Planificada: {stop.plannedTime}
-                  {stop.eta && <> | ETA: <strong>{stop.eta}</strong></>}
-                  {stop.eta === null && hasEstimate && !stop.completed && <> | ETA: <em>no disponible</em></>}
-                  {" "}| Estado: {stop.completed ? stop.status : "Pendiente"}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </details>
+      <div className="live-detail-group">
+        <small>Pasajeros a bordo: <span data-testid={`route-boarded-${id}`}>{route.childrenOnBoard}</span></small>
+        {route.passengersOnBoard.length > 0 && (
+          <span className="route-passengers" data-testid={`route-boarded-names-${id}`}>
+            {route.passengersOnBoard.map((passenger) => passenger.name).join(", ")}
+          </span>
+        )}
       </div>
-    </li>
+      <details>
+        <summary>Paradas ({route.stops.length})</summary>
+        {lastMarca && <p>Última marca: {statusLabel(lastMarca.kind)} a las {lastMarca.phoneTimeHhmi}</p>}
+        <ol>
+          {route.stops.map((stop) => (
+            <li key={stop.id}>
+              <strong>{stop.passengerName}</strong> ({stop.kind === "pickup" ? "Subida" : "Bajada"}) - {stop.placeName}
+              <small>
+                Planificada: {stop.plannedTime}
+                {stop.eta && <> · ETA: <strong>{stop.eta}</strong></>}
+                {stop.eta === null && hasEstimate && !stop.completed && <> · ETA: <em>no disponible</em></>}
+                {" "}· Estado: {stop.completed ? statusLabel(stop.status) : "Pendiente"}
+              </small>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </>
   );
 }
 
@@ -203,7 +234,13 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
   const [data, setData] = useState<LiveDailyPlan | null>(initialData ?? null);
   const [loading, setLoading] = useState(initialData ? false : true);
   const [error, setError] = useState("");
-  const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState("");
+  const pickRef = useRef<HTMLButtonElement>(null);
+  // Undefined waits for the first plan. Null is an explicit deselection, even after polling.
+  const [selection, setSelection] = useState<number | null | undefined>(() =>
+    initialData && (followTarget(initialData.routes, initialFollow)?.routeId ?? initialData.routes[0]?.id)
+  );
   const [trail, setTrail] = useState<RouteTrail | null>(null);
   const [follow, setFollow] = useState<FollowRequest | null>(initialFollow);
   const [passengerQuery, setPassengerQuery] = useState("");
@@ -211,6 +248,10 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
   // Recomputed on every live refresh, so the map follows the fresh position (issue #140)
   const target = useMemo(() => followTarget(routes, follow), [data, follow]);
   const passengers = useMemo(() => dayPassengers(routes), [data]);
+  const selected = routes.find((route) => route.id === selection);
+  const selectedRouteId = selected?.id ?? null;
+  const now = Date.now();
+  const ageOf = (route: LiveRoute) => route.currentPosition && positionAge(route.currentPosition, route.status, now, !!error);
 
   useEffect(() => {
     setTrail(null);
@@ -239,6 +280,8 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
         const json = await response.json() as LiveDailyPlan;
         if (!cancelled) {
           setData(json);
+          setSelection((id) => id === undefined ? followTarget(json.routes, initialFollow)?.routeId ?? json.routes[0]?.id : id);
+          setUpdatedAt(new Date().toLocaleTimeString("es-AR", { timeZone: PLAN_TIME_ZONE, hour: "2-digit", minute: "2-digit" }));
           setError("");
         }
       } catch {
@@ -261,14 +304,29 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
     };
   }, [date]);
 
-  const selected = routes.find((route) => route.id === selectedRouteId);
   const passenger = follow?.kind === "passenger" && passengers.find((p) => p.id === follow.passengerId);
 
   return (
     <main className="live-page" lang="es">
       <header>
         <div className="live-toolbar">
-          <h1>Mapa en vivo / Live map</h1>
+          <button
+            type="button"
+            className="live-brand"
+            aria-expanded={navOpen}
+            aria-controls="office-navigation"
+            onClick={() => setNavOpen(!navOpen)}
+          >
+            <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+              <rect width="36" height="36" rx="10" fill="#1650c6" />
+              <path d="M10 26V15Q10 10 15 10H26V21Q26 26 21 26H16" stroke="white" fill="none" strokeWidth="2.5" />
+              <circle cx="10" cy="26" r="4" fill="#94f3c5" />
+              <circle cx="26" cy="10" r="4" fill="white" />
+            </svg>
+            Oficina
+          </button>
+          <h1>Mapa en vivo <span lang="en">/ Live map</span></h1>
+          {updatedAt && data && !error && <span className="live-clock">Última consulta · {updatedAt}</span>}
           <label>
             Fecha:
             <input
@@ -277,7 +335,9 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
               value={date}
               onChange={(e) => {
                 setDate(e.target.value);
-                setSelectedRouteId(null);
+                setData(null);
+                setError("");
+                setSelection(null);
                 setFollow(null);
                 setPassengerQuery("");
               }}
@@ -291,45 +351,54 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
               const request = { kind: "passenger", passengerId: passenger.id } as const;
               setFollow(request);
               const routeId = followTarget(routes, request)?.routeId ?? null;
-              if (routeId !== null) setSelectedRouteId(routeId);
+              if (routeId !== null) setSelection(routeId);
             }}
           />
         </div>
-        <OfficeNav />
+        <div id="office-navigation" className={navOpen ? "" : "live-nav-closed"}>
+          <OfficeNav />
+        </div>
         {loading && <p role="status">Actualizando...</p>}
         {error && <p role="alert">{error}</p>}
       </header>
 
-      <div className="live-layout" data-testid="live-layout" style={{ display: "flex", flexWrap: "wrap" }}>
+      <section className="live-routes" aria-label="Recorridos del día">
+        <h2>Recorridos ({routes.length})</h2>
+        {data && !routes.length && <p>No hay recorridos planificados para este día.</p>}
+        <ul>
+          {routes.map((route) => (
+            <RouteCard
+              key={route.id}
+              route={route}
+              selected={route === selected}
+              age={ageOf(route)}
+              pickRef={route === (selected ?? routes[0]) ? pickRef : undefined}
+              onSelect={() => setSelection(route === selected ? null : route.id)}
+              onFollow={() => {
+                setFollow({ kind: "route", routeId: route.id });
+                setSelection(route.id);
+              }}
+            />
+          ))}
+        </ul>
+      </section>
+
+      <div className="live-layout" data-testid="live-layout">
         <aside
-          aria-label="Recorridos del día"
-          className="live-panel"
-          data-testid="live-panel"
-          style={{ flex: "1 1 320px", minWidth: 0 }}
+          id="route-detail"
+          aria-label="Detalle del recorrido"
+          className="live-panel" data-testid="live-panel"
+          aria-live="polite"
+          tabIndex={0}
         >
-          <h2>Recorridos ({routes.length})</h2>
-          {data && !routes.length && <p>No hay recorridos planificados para este día.</p>}
-          <ul>
-            {routes.map((route) => (
-              <RouteCard
-                key={route.id}
-                route={route}
-                selected={route === selected}
-                refreshFailed={!!error}
-                onSelect={() => setSelectedRouteId(route === selected ? null : route.id)}
-                onFollow={() => {
-                  setFollow({ kind: "route", routeId: route.id });
-                  setSelectedRouteId(route.id);
-                }}
-              />
-            ))}
-          </ul>
+          {selected
+            ? <RouteDetail key={selected.id} route={selected} age={ageOf(selected)} />
+            : routes.length > 0 && <p>Elegí un recorrido para ver sus paradas.</p>}
         </aside>
 
         <figure
           aria-label="Mapa de recorridos"
           data-testid="live-map-container"
-          style={{ flex: "2 1 480px", minWidth: 0 }}
         >
           {follow && (
             <div className="live-follow">
@@ -338,7 +407,14 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
                 {follow.kind === "route" && !target?.center && <strong>Recorrido #{follow.routeId}</strong>}
                 {target ? <p data-testid="follow-label">{target.label}</p> : <p>Sin datos para seguir</p>}
               </div>
-              <button type="button" data-testid="stop-follow" onClick={() => setFollow(null)} style={TAP_BUTTON}>Dejar de seguir</button>
+              <button
+                type="button"
+                data-testid="stop-follow"
+                onClick={() => {
+                  setFollow(null);
+                  pickRef.current?.focus();
+                }}
+              >Dejar de seguir</button>
             </div>
           )}
           <LiveMap
@@ -346,14 +422,16 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
             selectedRouteId={selectedRouteId}
             refreshFailed={!!error}
             trail={trail}
-            onSelectRoute={setSelectedRouteId}
+            day={date}
+            followedRouteId={target?.routeId ?? null}
             followCenter={target?.center ?? null}
             highlightedStopId={target?.highlightStopId ?? null}
             onManualMove={() => setFollow(null)}
           />
-          <figcaption>
+          <figcaption style={{ "--route": selected?.color } as CSSProperties}>
             <strong>{selected ? `Seleccionado: #${selected.id}` : "Sin selección"}</strong>
-            Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.
+            <span className="live-dots"><b>Rastro:</b> puntos medidos por el celular. No se conoce el trayecto entre puntos.</span>
+            <span className="live-dash"><b>Plan:</b> línea punteada.</span>
           </figcaption>
         </figure>
       </div>
