@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "chosen": "01-mapa.html",
+  "handoffs": {
+    "01-mapa.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-30T12:39:41.720Z",
+      "startedAt": "2026-12-30T12:39:59.654Z",
+      "implementedAt": "2026-12-30T12:49:57.374Z",
+      "feature": "odd/tasks/campo-visual.md",
+      "note": "Vista real con datos ficticios y fondo de mapa sin calles para aislar la prueba. Tres recorridos visibles en 1280 × 800. En teléfono, el mapa aparece antes de la lista. No está desplegada.",
+      "previewUrl": "http://127.0.0.1:5198/campo"
+    }
+  }
+}

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { LiveDailyPlan } from "@traslado/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { LiveDailyPlan, LiveRoute } from "@traslado/api";
 import { fetchRouteTrail, redirectUnauthorized, send, type TrailPoint } from "./api";
 import {
   currentPositionLabel,
@@ -13,6 +13,7 @@ import {
   type RouteTrail,
 } from "./LiveMap";
 import { OfficeNav } from "./OfficeNav";
+import "./LiveMapPage.css";
 
 const PLAN_TIME_ZONE = "America/Argentina/Tucuman";
 
@@ -62,32 +63,138 @@ export function PassengerSearch({
   onChoose: (passenger: DayPassenger) => void;
 }) {
   const matches = filterPassengers(passengers, query);
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-      <label style={{ display: "block" }}>
-        <strong>Buscar Pasajero</strong>
+    <div className="live-search">
+      <label>
+        Buscar Pasajero
         <input
+          ref={input}
           type="search"
           name="passenger-search"
+          placeholder="Nombre"
+          autoComplete="off"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          style={{ display: "block", width: "100%", maxWidth: "360px", boxSizing: "border-box", minHeight: "44px", fontSize: "16px", marginTop: "4px" }}
         />
       </label>
       {query.trim() !== "" && (
         matches.length === 0
-          ? <p style={{ color: "#6c757d" }}>Ningún Pasajero del día coincide</p>
+          ? <p role="status">Ningún Pasajero del día coincide</p>
           : (
-            <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            <ul>
               {matches.map((passenger) => (
                 <li key={passenger.id}>
-                  <button type="button" data-testid={`passenger-${passenger.id}`} onClick={() => onChoose(passenger)} style={TAP_BUTTON}>{passenger.name}</button>
+                  <button
+                    type="button"
+                    data-testid={`passenger-${passenger.id}`}
+                    onClick={() => {
+                      onChoose(passenger);
+                      onQuery("");
+                      input.current?.focus();
+                    }}
+                    style={TAP_BUTTON}
+                  >{passenger.name}</button>
                 </li>
               ))}
             </ul>
           )
       )}
     </div>
+  );
+}
+
+function RouteCard({ route, selected, refreshFailed, onSelect, onFollow }: {
+  route: LiveRoute;
+  selected: boolean;
+  refreshFailed: boolean;
+  onSelect: () => void;
+  onFollow: () => void;
+}) {
+  const { id, currentPosition, lastMarca, nextStop, status } = route;
+  const age = currentPosition && positionAge(currentPosition, status, Date.now(), refreshFailed);
+  const hasEstimate = lastMarca || currentPosition;
+  return (
+    <li className={selected ? "route-card selected" : "route-card"} data-testid={`route-card-${id}`}>
+      <div className="live-row">
+        <button
+          type="button"
+          className="route-pick"
+          data-testid={`select-route-${id}`}
+          aria-pressed={selected}
+          onClick={onSelect}
+        >
+          <span style={{ backgroundColor: route.color }} aria-hidden="true" />
+          Recorrido #{id}
+        </button>
+        <span>{status[0]?.toUpperCase()}{status.slice(1).replaceAll("_", " ")}</span>
+        <button
+          type="button"
+          data-testid={`follow-route-${id}`}
+          aria-label={`Seguir al Recorrido #${id}`}
+          style={TAP_BUTTON}
+          onClick={onFollow}
+        >Seguir</button>
+      </div>
+
+      <div className="live-row">
+        <span>Vehículo: <strong data-testid={`route-vehicle-${id}`}>{route.vehicle.plate}</strong></span>
+        <span>Chofer: <span data-testid={`route-driver-${id}`}>{route.driver.name}</span></span>
+      </div>
+      <div className="route-position">
+        {currentPosition ? (
+          <>
+            <span>Posición: <span data-testid={`route-position-${id}`}>{currentPositionLabel(currentPosition)}</span></span>
+            {age && (
+              <span className={age.stale ? "stale" : "recent"} data-testid={`route-age-${id}`}>{age.label}</span>
+            )}
+          </>
+        ) : <strong>Sin posición todavía</strong>}
+      </div>
+      <div className="live-row">
+        <span className="route-next">
+          Próxima parada: <strong data-testid={`route-next-stop-${id}`}>
+            {nextStop
+              ? `${nextStop.passengerName} (${nextStop.kind === "pickup" ? "Subida" : "Bajada"}) - ${nextStop.placeName}`
+              : "Sin paradas pendientes"}
+          </strong>
+        </span>
+        <span className="route-time">
+          <strong>{hasEstimate ? "ETA:" : "Hora planificada:"}</strong>{" "}
+          <span data-testid={`route-eta-${id}`}>
+            {!nextStop ? "-" : hasEstimate ? nextStop.eta ?? "No disponible" : nextStop.plannedTime}
+          </span>
+        </span>
+      </div>
+
+      <div className="live-row">
+        <span className="route-next">
+          Pasajeros a bordo: <span data-testid={`route-boarded-${id}`}>{route.childrenOnBoard}</span>
+          {route.passengersOnBoard.length > 0 && (
+            <> · <span data-testid={`route-boarded-names-${id}`}>
+              {route.passengersOnBoard.map((passenger) => passenger.name).join(", ")}
+            </span></>
+          )}
+        </span>
+        <details>
+          <summary>Paradas ({route.stops.length})</summary>
+          {lastMarca && <p>Última marca: {lastMarca.kind} a las {lastMarca.phoneTimeHhmi}</p>}
+          <ol>
+            {route.stops.map((stop) => (
+              <li key={stop.id}>
+                <strong>{stop.passengerName}</strong> ({stop.kind === "pickup" ? "Subida" : "Bajada"}): {stop.placeName}
+                <div>
+                  Planificada: {stop.plannedTime}
+                  {stop.eta && <> | ETA: <strong>{stop.eta}</strong></>}
+                  {stop.eta === null && hasEstimate && !stop.completed && <> | ETA: <em>no disponible</em></>}
+                  {" "}| Estado: {stop.completed ? stop.status : "Pendiente"}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      </div>
+    </li>
   );
 }
 
@@ -154,256 +261,106 @@ export function LiveMapPage({ initialData, initialFollow = null }: { initialData
     };
   }, [date]);
 
-  return (
-    <main style={{ padding: "16px", maxWidth: "1400px", margin: "0 auto" }}>
-      <h1>Mapa en vivo / Live map</h1>
-      <OfficeNav />
+  const selected = routes.find((route) => route.id === selectedRouteId);
+  const passenger = follow?.kind === "passenger" && passengers.find((p) => p.id === follow.passengerId);
 
-      <div style={{ marginTop: "12px", marginBottom: "16px", display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
-        <label>
-          <strong>Fecha:</strong>{" "}
-          <input
-            type="date"
-            name="date"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setSelectedRouteId(null);
-              setFollow(null);
+  return (
+    <main className="live-page" lang="es">
+      <header>
+        <div className="live-toolbar">
+          <h1>Mapa en vivo / Live map</h1>
+          <label>
+            Fecha:
+            <input
+              type="date"
+              name="date"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setSelectedRouteId(null);
+                setFollow(null);
+                setPassengerQuery("");
+              }}
+            />
+          </label>
+          <PassengerSearch
+            passengers={passengers}
+            query={passengerQuery}
+            onQuery={setPassengerQuery}
+            onChoose={(passenger) => {
+              const request = { kind: "passenger", passengerId: passenger.id } as const;
+              setFollow(request);
+              const routeId = followTarget(routes, request)?.routeId ?? null;
+              if (routeId !== null) setSelectedRouteId(routeId);
             }}
           />
-        </label>
-        {loading && <span role="status">Actualizando...</span>}
-      </div>
+        </div>
+        <OfficeNav />
+        {loading && <p role="status">Actualizando...</p>}
+        {error && <p role="alert">{error}</p>}
+      </header>
 
-      <div style={{ marginBottom: "16px", display: "flex", alignItems: "flex-end", gap: "16px", flexWrap: "wrap" }}>
-        <PassengerSearch
-          passengers={passengers}
-          query={passengerQuery}
-          onQuery={setPassengerQuery}
-          onChoose={(passenger) => {
-            const request = { kind: "passenger", passengerId: passenger.id } as const;
-            setFollow(request);
-            const routeId = followTarget(routes, request)?.routeId ?? null;
-            if (routeId !== null) setSelectedRouteId(routeId);
-          }}
-        />
-        {follow && (
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-            {target && <p role="status" data-testid="follow-label" style={{ margin: 0, fontWeight: 600 }}>{target.label}</p>}
-            <button type="button" onClick={() => setFollow(null)} style={TAP_BUTTON}>Dejar de seguir</button>
-          </div>
-        )}
-      </div>
-
-      <div
-        role="note"
-        className="eta-disclaimer"
-        data-testid="eta-disclaimer"
-        style={{
-          backgroundColor: "#fff3cd",
-          color: "#664d03",
-          border: "1px solid #ffecb5",
-          borderRadius: "6px",
-          padding: "10px 14px",
-          marginBottom: "16px",
-          fontSize: "14px",
-          fontWeight: 500,
-        }}
-      >
-        ⚠️ Las horas estimadas (ETA) son aproximadas (sin tráfico en tiempo real) / ETAs are approximate (no live traffic).
-      </div>
-
-      {error && <p role="alert" style={{ color: "#b02a37" }}>{error}</p>}
-
-      {/* Panel and map side by side on a computer; they stack on the planificadora's phone */}
-      <div data-testid="live-layout" style={{ display: "flex", flexWrap: "wrap", gap: "20px" }}>
-        {/* Panel listing per Recorrido */}
+      <div className="live-layout" data-testid="live-layout" style={{ display: "flex", flexWrap: "wrap" }}>
         <aside
           aria-label="Recorridos del día"
           className="live-panel"
           data-testid="live-panel"
-          style={{
-            flex: "1 1 320px",
-            minWidth: 0,
-            boxSizing: "border-box",
-            backgroundColor: "#fdfdfd",
-            border: "1px solid #dee2e6",
-            borderRadius: "8px",
-            padding: "16px",
-            maxHeight: "75vh",
-            overflowY: "auto",
-          }}
+          style={{ flex: "1 1 320px", minWidth: 0 }}
         >
-          <h2 style={{ marginTop: 0 }}>Recorridos ({data?.routes.length ?? 0})</h2>
-
-          {(!data || data.routes.length === 0) && (
-            <p style={{ color: "#6c757d" }}>No hay recorridos planificados para este día.</p>
-          )}
-
-          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {data?.routes.map((route) => {
-              const isSelected = selectedRouteId === route.id;
-              const age = route.currentPosition ? positionAge(route.currentPosition, route.status) : null;
-              return (
-                <li
-                  key={route.id}
-                  data-testid={`route-card-${route.id}`}
-                  onClick={() => setSelectedRouteId(isSelected ? null : route.id)}
-                  style={{
-                    border: isSelected ? `2px solid ${route.color}` : "1px solid #e9ecef",
-                    borderLeft: `6px solid ${route.color}`,
-                    borderRadius: "6px",
-                    padding: "12px",
-                    marginBottom: "12px",
-                    backgroundColor: isSelected ? "#f8f9fa" : "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ fontWeight: 600, fontSize: "16px" }}>
-                      Recorrido #{route.id}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid={`follow-route-${route.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFollow({ kind: "route", routeId: route.id });
-                        setSelectedRouteId(route.id);
-                      }}
-                      style={TAP_BUTTON}
-                    >
-                      Seguir
-                    </button>
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        padding: "2px 8px",
-                        borderRadius: "10px",
-                        backgroundColor: route.status === "en_curso" ? "#d1e7dd" : "#e2e3e5",
-                        color: route.status === "en_curso" ? "#0f5132" : "#41464b",
-                        fontWeight: 500,
-                      }}
-                    >
-                      {route.status}
-                    </span>
-                  </div>
-
-                  <div style={{ fontSize: "14px", lineHeight: "1.6" }}>
-                    <div>
-                      <strong>Vehículo:</strong> <span data-testid={`route-vehicle-${route.id}`}>{route.vehicle.plate}</span>
-                    </div>
-                    <div>
-                      <strong>Chofer:</strong> <span data-testid={`route-driver-${route.id}`}>{route.driver.name}</span>
-                    </div>
-                    <div>
-                      <strong>Pasajeros a bordo:</strong>{" "}
-                      <span data-testid={`route-boarded-${route.id}`}>{route.childrenOnBoard}</span>
-                      {route.passengersOnBoard.length > 0 && (
-                        <>
-                          {" "}(<span data-testid={`route-boarded-names-${route.id}`}>
-                            {route.passengersOnBoard.map((passenger) => passenger.name).join(", ")}
-                          </span>)
-                        </>
-                      )}
-                    </div>
-                    <div>
-                      <strong>Próxima parada:</strong>{" "}
-                      <span data-testid={`route-next-stop-${route.id}`}>
-                        {route.nextStop
-                          ? `${route.nextStop.passengerName} (${route.nextStop.kind === "pickup" ? "Subida" : "Bajada"}) - ${route.nextStop.placeName}`
-                          : "Sin paradas pendientes"}
-                      </span>
-                    </div>
-                    <div>
-                      {route.lastMarca || route.currentPosition ? (
-                        <>
-                          <strong>ETA:</strong>{" "}
-                          <span
-                            data-testid={`route-eta-${route.id}`}
-                            style={{ fontWeight: 600, color: route.nextStop?.eta ? "#0d6efd" : "inherit" }}
-                          >
-                            {route.nextStop ? (route.nextStop.eta ?? "No disponible") : "-"}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <strong>Hora planificada:</strong>{" "}
-                          <span data-testid={`route-eta-${route.id}`}>
-                            {route.nextStop ? route.nextStop.plannedTime : "-"}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {route.currentPosition && (
-                      <div style={{ color: "#495057", fontSize: "13px", marginTop: "4px" }}>
-                        <strong>Posición:</strong>{" "}
-                        <span data-testid={`route-position-${route.id}`}>{currentPositionLabel(route.currentPosition)}</span>
-                        {age && (
-                          <>
-                            {" · "}
-                            <span data-testid={`route-age-${route.id}`}>{age.label}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {route.lastMarca && (
-                      <div style={{ color: "#495057", fontSize: "13px", marginTop: "4px" }}>
-                        <em>
-                          Última marca: {route.lastMarca.kind} a las {route.lastMarca.phoneTimeHhmi}
-                        </em>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Stop list for this route */}
-                  <details style={{ marginTop: "10px", fontSize: "13px" }} open={isSelected}>
-                    <summary style={{ cursor: "pointer", color: "#0d6efd" }}>
-                      Paradas ({route.stops.length})
-                    </summary>
-                    <ol style={{ paddingLeft: "20px", marginTop: "8px" }}>
-                      {route.stops.map((stop) => (
-                        <li key={stop.id} style={{ marginBottom: "6px" }}>
-                          <span>
-                            <strong>{stop.passengerName}</strong> ({stop.kind === "pickup" ? "Subida" : "Bajada"}):{" "}
-                            {stop.placeName}
-                          </span>
-                          <div style={{ color: "#6c757d", fontSize: "12px" }}>
-                            Planificada: {stop.plannedTime}
-                            {stop.eta && <> | ETA: <strong style={{ color: "#0d6efd" }}>{stop.eta}</strong></>}
-                            {stop.eta === null && (route.lastMarca || route.currentPosition) && !stop.completed && <> | ETA: <em>no disponible</em></>}
-                            {" "}| Estado: {stop.completed ? stop.status : "Pendiente"}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
-                </li>
-              );
-            })}
+          <h2>Recorridos ({routes.length})</h2>
+          {data && !routes.length && <p>No hay recorridos planificados para este día.</p>}
+          <ul>
+            {routes.map((route) => (
+              <RouteCard
+                key={route.id}
+                route={route}
+                selected={route === selected}
+                refreshFailed={!!error}
+                onSelect={() => setSelectedRouteId(route === selected ? null : route.id)}
+                onFollow={() => {
+                  setFollow({ kind: "route", routeId: route.id });
+                  setSelectedRouteId(route.id);
+                }}
+              />
+            ))}
           </ul>
         </aside>
 
-        {/* Map view */}
-        <div
+        <figure
+          aria-label="Mapa de recorridos"
           data-testid="live-map-container"
-          style={{ flex: "2 1 480px", minWidth: 0, borderRadius: "8px", overflow: "hidden", border: "1px solid #dee2e6" }}
+          style={{ flex: "2 1 480px", minWidth: 0 }}
         >
-          <p style={{ margin: "8px 12px" }}>
-            Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.
-          </p>
+          {follow && (
+            <div className="live-follow">
+              <div role="status">
+                {passenger && <strong>{passenger.name}</strong>}
+                {follow.kind === "route" && !target?.center && <strong>Recorrido #{follow.routeId}</strong>}
+                {target ? <p data-testid="follow-label">{target.label}</p> : <p>Sin datos para seguir</p>}
+              </div>
+              <button type="button" data-testid="stop-follow" onClick={() => setFollow(null)} style={TAP_BUTTON}>Dejar de seguir</button>
+            </div>
+          )}
           <LiveMap
             routes={routes}
             selectedRouteId={selectedRouteId}
+            refreshFailed={!!error}
             trail={trail}
             onSelectRoute={setSelectedRouteId}
             followCenter={target?.center ?? null}
             highlightedStopId={target?.highlightStopId ?? null}
             onManualMove={() => setFollow(null)}
           />
-        </div>
+          <figcaption>
+            <strong>{selected ? `Seleccionado: #${selected.id}` : "Sin selección"}</strong>
+            Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.
+          </figcaption>
+        </figure>
       </div>
+
+      <footer role="note" className="eta-disclaimer" data-testid="eta-disclaimer">
+        Las horas estimadas (ETA) son aproximadas (sin tráfico en tiempo real) <span lang="en">/ ETAs are approximate (no live traffic).</span>
+      </footer>
     </main>
   );
 }

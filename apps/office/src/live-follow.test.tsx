@@ -151,6 +151,12 @@ afterEach(async () => {
 async function follow() {
   const target = container.find("follow-route-1");
   expect(target?.textContent).toBe("Seguir");
+  await click("follow-route-1");
+}
+
+async function click(testId: string) {
+  const target = container.find(testId);
+  expect(target?.nodeName).toBe("BUTTON");
   await act(async () => {
     const click = new Event("click", { bubbles: true });
     Object.defineProperty(click, "target", { value: target });
@@ -170,6 +176,61 @@ function vehicles() {
 
 const label = () => container.find("follow-label")?.textContent;
 const following = "Siguiendo al Recorrido #1";
+
+it("lets the operator select a different trail without changing which vehicle is followed", async () => {
+  await mount();
+  await follow();
+  const selected = (id: number) => container.find(`select-route-${id}`)?.getAttribute("aria-pressed");
+  expect(selected(1)).toBe("true");
+  await click("select-route-2");
+  expect(selected(1)).toBe("false");
+  expect(selected(2)).toBe("true");
+  expect(container.find("live-map-container")?.textContent).toContain("Seleccionado: #2");
+  expect(label()).toBe(following);
+  await click("select-route-2");
+  expect(selected(2)).toBe("false");
+  expect(label()).toBe(following);
+  expect(centers).toEqual([[10, 1]]);
+});
+
+it("distinguishes a route in progress from a current, missing or stale phone position", async () => {
+  await mount();
+  const old = route(3, 30);
+  old.currentPosition!.phoneTime = new Date(Date.now() - 180_000).toISOString();
+  await refresh([route(1, 10), route(2, null), old]);
+  expect(container.find("route-card-2")?.textContent).toContain("En curso");
+  expect(container.find("route-card-2")?.textContent).toContain("Sin posición todavía");
+  expect(container.find("route-age-2")).toBeUndefined();
+  expect(container.find("route-position-3")?.textContent).toBe("Celular, 08:00");
+  expect(container.find("route-age-3")?.textContent).toBe("sin posición desde 08:00");
+  expect(container.find("route-age-1")?.textContent).toBe("en vivo");
+  await refresh(null);
+  expect(container.find("route-card-1")?.textContent).not.toContain("en vivo");
+  expect(container.find("route-position-1")?.textContent).toBe("Celular, 08:00");
+});
+
+it("identifies a vehicle by route on the map and names the interactive marker", async () => {
+  await mount();
+  const vehicle = [...markers][0].options.element;
+  expect(vehicle.textContent).toContain("#1");
+  expect(vehicle.role).toBe("button");
+  expect(vehicle.ariaLabel).toContain("TEST1");
+  expect(vehicle.ariaLabel).toContain("en vivo");
+  await refresh(null);
+  expect([...markers][0].options.element.title).not.toContain("en vivo");
+});
+
+it("Dejar de seguir leaves the selected trail and fresh positions in place without recentering", async () => {
+  await mount();
+  await follow();
+  expect(container.find("stop-follow")?.textContent).toBe("Dejar de seguir");
+  await click("stop-follow");
+  await refresh([route(1, 12)]);
+  expect(label()).toBeUndefined();
+  expect(container.find("select-route-1")?.getAttribute("aria-pressed")).toBe("true");
+  expect(vehicles()).toEqual([[12, 1]]);
+  expect(centers).toEqual([[10, 1]]);
+});
 
 it("keeps the selected route centered through live polls, reordering, resize and programmatic zoom", async () => {
   await mount();
