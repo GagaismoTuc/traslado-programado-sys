@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "chosen": "03-foco.html",
+  "handoffs": {
+    "01-mapa.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-30T12:39:41.720Z",
+      "startedAt": "2026-12-30T12:39:59.654Z",
+      "implementedAt": "2026-12-30T12:49:57.374Z",
+      "feature": "odd/tasks/campo-visual.md",
+      "note": "Vista real con datos ficticios y fondo de mapa sin calles para aislar la prueba. Tres recorridos visibles en 1280 × 800. En teléfono, el mapa aparece antes de la lista. No está desplegada.",
+      "previewUrl": "http://127.0.0.1:5198/campo"
+    },
+    "03-foco.html": {
+      "status": "implemented",
+      "queued": true,
+      "sentAt": "2026-12-30T14:14:57.693Z",
+      "startedAt": "2026-12-30T14:18:50.092Z",
+      "implementedAt": "2026-12-30T14:29:19.020Z",
+      "feature": "odd/tasks/campo-visual.md",
+      "note": "React y MapLibre en /live. Selección independiente del seguimiento, panel de próxima parada y ETA, buscador y menú de Oficina. Vista previa con datos y cartografía sintéticos: buscá «Luz» para ver el seguimiento a bordo. Verificado entre 320 y 1280 px y con 128/128 pruebas, tipos y compilación. Sin commit ni despliegue.",
+      "previewUrl": "http://127.0.0.1:5200/live"
+    }
+  }
+}

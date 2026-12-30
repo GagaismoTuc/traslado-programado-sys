@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa en vivo · Oficina</title>
+<style>
+* { box-sizing:border-box }
+body { display:grid; grid-template-rows:auto 1fr auto; min-height:100dvh; margin:0; color:#162c40; background:#eff3f6; font:15px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+#empty { padding:32px; text-align:center }
+h1,h2,p,figure { margin:0 }
+h1 { font-size:24px; letter-spacing:-.7px }
+h1 span { font-size:15px; font-weight:500; letter-spacing:0 }
+h2 { font-size:18px }
+small { font-size:14px; display:block; color:#455d70 }
+header,.row,.follow,figcaption { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+header { padding:14px 24px; background:white; gap:20px; border-bottom:1px solid #cad5dd }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; border-right:1px solid #80909e; padding-right:20px }
+.brand svg { width:36px; height:36px }
+.clock { margin-right:auto; font-size:14px; font-weight:600 }
+label { display:flex; align-items:center; gap:8px; font-weight:600; flex-wrap:wrap }
+button,input,summary { font:inherit; color:inherit; min-height:44px; cursor:pointer }
+input,button { border:1px solid #73879a; border-radius:8px; padding:8px 12px; background:white; color:#152d41; max-width:100% }
+input { font-size:16px; cursor:text; font-weight:400; min-width:0 }
+button { font-weight:650 }
+button:hover,summary:hover { text-decoration:underline }
+:focus-visible { outline:3px solid #ad307e; outline-offset:2px; box-shadow:0 0 0 3px white }
+.search { position:relative }
+#results:not(:empty) { position:absolute; top:105%; right:0; z-index:3; padding:10px; width:min(320px,100%); color:#162c40; background:white; box-shadow:0 5px 25px #142d4940; border-radius:8px }
+#results button { display:block; width:100%; text-align:left; border:0 }
+#results button:hover { background:#edf4fc }
+[data-go] { color:#1645a4; border-color:#4368a9 }
+.pick { text-align:left; background:none; border:0; padding:0; color:inherit }
+.pick::before { content:""; display:inline-block; width:11px; height:11px; background:var(--route); border-radius:50%; margin-right:7px }
+.active { box-shadow:inset 5px 0 var(--route); background:#edf4ff }
+.age { color:#006545; font-weight:700 }
+.stale { color:#933b02; font-weight:700 }
+summary { line-height:44px; color:#1645a4; font-weight:650 }
+ol { margin:0; padding-left:22px }
+li { margin:0 0 10px }
+figure { display:flex; flex-direction:column; background:white; min-width:0 }
+.follow { padding:8px 16px; background:#132f49; color:white; font-weight:650; justify-content:space-between }
+.follow button { border:1px solid #96b3cc; background:none; color:white }
+.follow span::before { content:"◎"; margin-right:8px; font-size:20px; vertical-align:middle }
+figcaption { padding:12px 16px; font-size:14px; border-top:1px solid #c1ced7 }
+#selected { font-weight:700; margin-right:auto }
+.dots::before { content:"•••"; letter-spacing:2px; margin-right:6px; color:#174abd }
+.dash::before { content:""; display:inline-block; width:28px; border-top:3px dashed #174abd; vertical-align:middle; margin-right:8px }
+footer { text-align:center; font-size:14px; padding:10px 16px; background:#fff5da; color:#60440f }
+#map { position:relative; overflow:hidden; flex:1; min-height:300px; background:#e6e8e4; touch-action:pan-y; cursor:grab; user-select:none }
+#scene { position:absolute; inset:0; pointer-events:none }
+#scene svg { width:100%; height:100%; overflow:visible }
+.plan { stroke-width:4; stroke-dasharray:10 10; fill:none; stroke-linejoin:round; stroke-linecap:round; opacity:.65 }
+.plan.on { stroke-width:6; opacity:1 }
+.trail { stroke-dasharray:none; fill:var(--route); stroke:white; stroke-width:2.5; display:none }
+.on .trail { display:block }
+.pin { position:absolute; transform:translate(-50%,-50%); pointer-events:auto; border:0; padding:0; width:44px; background:none }
+.pin::before { content:""; display:block; margin:auto; width:15px; height:15px; border-radius:50%; border:3px solid white; background:var(--route); box-shadow:0 1px 5px #19315580 }
+.van { width:auto; padding:5px 10px; background:var(--route); color:white; border:3px solid white; box-shadow:0 2px 8px #10263840; display:flex; align-items:center; gap:6px }
+.van::before { display:none }
+.van svg { width:22px!important; height:22px!important }
+.van.tracked { outline:2px solid white; box-shadow:0 0 0 14px #174abd30,0 2px 10px #10263870 }
+#popup:not(:empty) { position:absolute; bottom:14px; left:12px; background:white; border-radius:8px; padding:12px; max-width:90%; box-shadow:0 2px 12px #0f233d50 }
+[hidden] { display:none!important }
+@media(max-width:900px) {
+  header { padding:12px; gap:12px }
+  h1 { font-size:20px }
+  .van { min-width:46px; padding:5px }
+  .van svg { display:none }
+  label,.search { flex:1 1 240px }
+  input { flex:1; width:100% }
+  figcaption { gap:6px }
+  #map { min-height:340px }
+  #scene svg text { display:none }
+}
+body { background:#fff }
+header { background:#142e3c; color:white }
+main { display:flex; flex-direction:column }
+section { padding:12px 28px 8px }
+h2 { margin-bottom:8px }
+table { border-collapse:collapse; width:100%; text-align:left }
+th { font-size:14px; color:#425669; background:#eff4f5; padding:7px 12px }
+td { padding:6px 12px; border-bottom:1px solid #cbd8dc }
+td:last-child { text-align:right }
+td b { display:block }
+.active { background:#eff6ff }
+.pick { font-size:16px; min-height:32px }
+details { padding:2px 16px; background:#f0f5fa }
+ol { display:flex; gap:48px; flex-wrap:wrap; margin-top:8px }
+figure { flex:1 }
+#map { min-height:250px }
+#scene { top:-3%; bottom:-3% }
+#scene svg text { font-size:20px }
+.follow { padding:5px 28px; background:#e0f5f0; color:#124b40 }
+.follow button { border-color:#206d61; color:#124b40 }
+figcaption { padding:8px 28px }
+@media(max-width:1020px) {
+  section { padding:12px }
+  table,tbody,td { display:block }
+  thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(100%) }
+  tr { display:flex; gap:10px; flex-wrap:wrap; align-items:center; border-bottom:1px solid #a9bdca; padding:10px }
+  td { padding:0; flex:1 1 145px; border:0 }
+  td[data-label]::before { content:attr(data-label); font-size:14px; color:#455d70; display:block }
+  td:last-child { text-align:left }
+  #map { min-height:320px }
+  #scene { inset:0 }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#1650c6"/>
+      <path d="M10 26V15Q10 10 15 10H26M26 10V21Q26 26 21 26H16" stroke="white" fill="none" stroke-width="2.5"/>
+      <circle cx="10" cy="26" r="4" fill="#94f3c5"/><circle cx="26" cy="10" r="4" fill="white"/>
+    </svg>Oficina
+  </div>
+  <h1>Mapa en vivo <span lang="en">/ Live map</span></h1>
+  <div class="clock">Datos de prueba · 08:12</div>
+  <label>Fecha: <input type="date" id="date" value="2026-12-04"></label>
+  <div class="search">
+    <label>Buscar Pasajero <input id="query" type="search" placeholder="Nombre" size="16" autocomplete="off"></label>
+    <div id="results" aria-live="polite"></div>
+  </div>
+</header>
+<p id="empty" role="status" hidden>No hay plan diario para esta fecha<br>Datos de prueba: 04/12/2026</p>
+<main>
+  <section aria-label="Recorridos del día">
+    <h2>Recorridos (3)</h2>
+    <table>
+      <thead><tr>
+        <th>Recorrido</th><th>Vehículo / Chofer</th><th>Posición</th><th>Pasajeros a bordo</th>
+        <th>Próxima parada</th><th>ETA</th><th>Seguimiento</th>
+      </tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+    <div id="detail"></div>
+  </section>
+  <figure aria-label="Mapa ilustrativo de los recorridos">
+    <div class="follow" role="status"><span id="target"></span><button id="stop">Dejar de seguir</button></div>
+    <div id="map">
+      <div id="scene">
+        <svg viewBox="0 0 1000 640" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <pattern id="blocks" width="120" height="92" patternUnits="userSpaceOnUse">
+              <rect width="120" height="92" fill="#fcfdfb"/>
+              <path fill="#e3e6e3" d="M3 3h54v38H3zM63 3h54v38H63zM3 47h54v42H3zM63 47h54v42H63z"/>
+              <path fill="#d7dddb" d="M9 9h18v8H9zM72 13h37v16H72zM7 56h12v25H7zM68 68h18v14H68z"/>
+            </pattern>
+            <pattern id="south" href="#blocks" patternTransform="rotate(-18) scale(1.12)"/>
+            <path id="avenues" d="M-800 320H1800M500-600V1240M-800 178H780V-600M195-600V436H-800M-800 552H1800M620 320V1240M780 178V472H1800M365-600V216H-800M-800 92H1800"/>
+          </defs>
+          <rect x="-900" y="-700" width="2800" height="2000" fill="url(#blocks)"/>
+          <path d="M-900 980L620 480V1300H-900zM780-650H1900V300L780 92z" fill="url(#south)"/>
+          <path d="M-900 730Q200 705 325 587T800 400T960 50T1800-160" fill="none" stroke="#c8e2c8" stroke-width="76"/>
+          <path d="M-900 730Q200 705 325 587T800 400T960 50T1800-160" fill="none" stroke="#a1d3e5" stroke-width="34"/>
+          <path fill="#c0dfbf" d="M202 326h151v104H202zM512 99h182v74H512zM637 486h74v56h-74zM34 5h155v80H34z"/>
+          <path fill="none" stroke="#eff6df" stroke-width="4" d="M202 326l151 104m0-104L202 430M512 136h182m-95-37v74"/>
+          <use href="#avenues" stroke="#c8ceca" stroke-width="18" fill="none"/>
+          <use href="#avenues" stroke="#fffef9" stroke-width="15" fill="none"/>
+          <path d="M-800 320H1800M500-600V1240" fill="none" stroke="#ffe6a8" stroke-width="9"/>
+          <g font-family="system-ui" fill="#425760" stroke="#fff" stroke-width="4" paint-order="stroke" text-anchor="middle" font-size="16" font-weight="600">
+            <text x="277" y="384">Plaza Sur</text><text x="601" y="143">Parque del Sol</text>
+            <text x="100" y="326">Av. del Valle</text><text x="655" y="326">Av. del Valle</text>
+            <text x="320" y="183">Los Tilos</text><text x="446" y="558">El Molino</text>
+            <text transform="translate(505 452) rotate(-90)">Av. Central</text>
+            <text transform="translate(845 358) rotate(-42)">Río Claro</text>
+            <g font-size="18" letter-spacing="4"><text x="400" y="51">NORTE</text><text x="810" y="600">LAS LOMAS</text></g>
+          </g>
+          <g class="plan" style="--route:#174abd" stroke="var(--route)">
+            <path d="M195 436V320H500V178H780"/>
+            <g class="trail">
+              <circle cx="195" cy="393" r="7"/><circle cx="195" cy="355" r="7"/><circle cx="207" cy="320" r="7"/>
+              <circle cx="261" cy="317" r="7"/><circle cx="303" cy="322" r="7"/><circle cx="357" cy="320" r="7"/><circle cx="422" cy="318" r="7"/>
+            </g>
+          </g>
+          <g class="plan" style="--route:#a3450d" stroke="var(--route)">
+            <path d="M125 144V216H365V92"/>
+            <g class="trail"><circle cx="125" cy="206" r="7"/><circle cx="168" cy="216" r="7"/><circle cx="195" cy="215" r="7"/></g>
+          </g>
+          <path class="plan" stroke="#7733a5" d="M760 472H620V386"/>
+        </svg>
+        <div id="pins"></div>
+      </div>
+      <div id="popup" role="status"></div>
+    </div>
+    <figcaption>
+      <span id="selected"></span>
+      <span class="dots"><b>Rastro:</b> puntos medidos por el celular. No se conoce el trayecto entre puntos.</span>
+      <span class="dash"><b>Plan:</b> línea punteada.</span>
+    </figcaption>
+  </figure>
+</main>
+<footer role="note">Las horas estimadas (ETA) son aproximadas (sin tráfico en tiempo real) <span lang="en">/ ETAs are approximate (no live traffic).</span></footer>
+<script>
+const $ = selector => document.querySelector(selector);
+const routes = [
+  { id:12, color:'#174abd', plate:'ZZ 012 AA', driver:'Ana Cedro', name:'Luz Roble',
+    source:'Celular, 08:12', age:'en vivo', mark:'08:08', start:'Plaza Sur', place:'Escuela del Sol',
+    plan:'08:20', eta:'08:18', xy:[50,50], from:[19.5,68], to:[78,28] },
+  { id:18, color:'#a3450d', plate:'ZZ 018 BB', driver:'Leo Sauce', name:'Teo Lino',
+    source:'Celular, 08:06', age:'sin posición desde 08:06', mark:'08:02', start:'Los Tilos',
+    place:'Club Norte', plan:'08:15', eta:'No disponible', xy:[26,34], from:[12.5,22.5], to:[36.5,14.4] },
+  { id:24, color:'#7733a5', plate:'ZZ 024 CC', driver:'Sol Laurel', name:'Mía Alba',
+    source:'Última marca, 08:10', age:'', mark:'08:10', start:'Las Lomas', place:'Centro del Río',
+    plan:'08:30', eta:'08:27', xy:[76,73.75], from:[76,73.75], to:[62,60.3] }
+];
+const position = r => `${r.source} <span class="${r.id===18?'stale':'age'}">${r.age}</span>`;
+const stops = r => `<details><summary>Paradas (2)</summary>
+  <p>Última marca: Subió a las ${r.mark}</p>
+  <ol><li>${r.name} (Subida) - ${r.start}<small>Planificada: ${r.mark} · Estado: Subió</small></li>
+      <li>${r.name} (Bajada) - ${r.place}<small>Planificada: ${r.plan} · ETA: ${r.eta} · Estado: Pendiente</small></li></ol>
+</details>`;
+const go = r => `<button data-go="${r.id}" aria-label="Seguir al Recorrido #${r.id}">Seguir</button>`;
+const van = `<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="2">
+  <rect x="4" y="3" width="16" height="16" rx="4"/><path d="M4 12H20M7 19V22M17 19V22M7 15H10M14 15H17"/></svg>`;
+$('#list').innerHTML = routes.map(r => `
+  <tr data-route style="--route:${r.color}">
+    <td><button class="pick">Recorrido #${r.id}</button><small>En curso</small></td>
+    <td><b>${r.plate}</b><small>${r.driver}</small></td>
+    <td><small>${r.source}</small><b class="${r.id===18?'stale':'age'}">${r.age}</b></td>
+    <td data-label="Pasajeros a bordo">1 · ${r.name}</td>
+    <td data-label="Próxima parada">${r.place}<small>Bajada</small></td>
+    <td data-label="ETA"><b>${r.eta}</b></td>
+    <td>${go(r)}</td>
+  </tr>`).join('');
+function renderDetail() {
+  $('#detail').innerHTML = selected ? stops(selected).replace('Paradas (2)','Paradas (2) · Recorrido #'+selected.id) : '';
+}
+const pins = $('#pins'), scene = $('#scene'), map = $('#map'), popup = $('#popup');
+const rows = [...document.querySelectorAll('[data-route]')];
+const plans = [...document.querySelectorAll('.plan')];
+let selected = routes[0], following = null, x = 0, y = 0;
+function marker([left,top], label, content, style, icon='') {
+  const pin = document.createElement('button');
+  pin.className = 'pin ' + (icon ? 'van' : '');
+  pin.style.cssText = `left:${left}%;top:${top}%;--route:${style}`;
+  pin.setAttribute('aria-label',label);
+  pin.innerHTML = icon;
+  pin.onclick = () => { popup.innerHTML = popup.innerHTML === content ? '' : content; };
+  pin.onfocus = () => {
+    if (!pin.matches(':focus-visible')) return;
+    const px=left+x, py=top+y;
+    if (px<8 || px>92 || py<10 || py>90) {
+      following=null;
+      refresh();
+      move(50-left,50-top);
+    }
+  };
+  pins.append(pin);
+  return pin;
+}
+for (const r of routes) {
+  const pickup = `${r.name} (Subida) · ${r.start}<small>Hora planificada: ${r.mark} · Estado: Subió</small>`;
+  if (r.id!==24) marker(r.from, `${r.name}, Subida`, pickup, r.color);
+  marker(r.to, `${r.name}, Bajada`, `${r.name} (Bajada) · ${r.place}<small>Hora planificada: ${r.plan} · ETA: ${r.eta} · Estado: Pendiente</small>`, r.color);
+  r.pin = marker(r.xy, `Vehículo ${r.plate}, ${r.source} ${r.age}`,
+    `<b>${r.plate} (${r.driver})</b><small>Posición: ${position(r)}</small>${r.id===24?pickup:''}`,
+    r.id===18?'#53606b':r.color, van+'#'+r.id);
+}
+function refresh() {
+  popup.textContent = '';
+  $('#selected').textContent = selected ? 'Seleccionado: #'+selected.id : 'Sin selección';
+  $('.follow').hidden = !following;
+  rows.forEach((row,i) => {
+    const active = routes[i]===selected;
+    row.classList.toggle('active',active);
+    row.querySelector('.pick').setAttribute('aria-pressed',active);
+    plans[i].classList.toggle('on',active);
+    routes[i].pin.classList.toggle('tracked',routes[i]===following);
+    if (row.querySelector('details') && !active) row.querySelector('details').open = false;
+  });
+  renderDetail();
+}
+function follow(r, passenger=false) {
+  selected = following = r;
+  $('#target').textContent = passenger
+    ? `${r.name} · A bordo del Recorrido #${r.id} (Chofer ${r.driver})`
+    : 'Siguiendo al Recorrido #'+r.id;
+  move(50-r.xy[0],50-r.xy[1]);
+  refresh();
+}
+function move(dx,dy) {
+  x = Math.max(-44,Math.min(44,dx));
+  y = Math.max(-44,Math.min(44,dy));
+  scene.style.transform = `translate(${x}%,${y}%)`;
+}
+rows.forEach((row,i) => {
+  row.querySelector('.pick').onclick = () => {
+    selected = selected===routes[i] ? null : routes[i];
+    refresh();
+  };
+});
+document.querySelectorAll('[data-go]').forEach(button => {
+  button.onclick = () => follow(routes.find(r=>r.id===Number(button.dataset.go)));
+});
+$('#stop').onclick = () => {
+  following = null;
+  refresh();
+  (document.querySelector('.active .pick') || $('.pick')).focus();
+};
+let drag;
+map.onpointerdown = event => {
+  if (event.target!==map) return;
+  drag = [event.clientX,event.clientY,x,y];
+  map.setPointerCapture(event.pointerId);
+  popup.textContent = '';
+};
+map.onlostpointercapture = () => { drag = null; };
+map.onpointermove = event => {
+  if (!drag || !event.buttons) return;
+  const dx = event.clientX-drag[0], dy = event.clientY-drag[1];
+  if (Math.abs(dx)+Math.abs(dy)<4) return;
+  if (following) { following=null; refresh(); }
+  move(drag[2]+100*dx/map.clientWidth,drag[3]+100*dy/map.clientHeight);
+};
+const query = $('#query'), results = $('#results');
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+query.oninput = () => {
+  results.textContent = '';
+  const term = fold(query.value);
+  if (!term) return;
+  for (const r of routes.filter(r=>fold(r.name).includes(term)).sort((a,b)=>a.name.localeCompare(b.name,'es'))) {
+    const result = document.createElement('button');
+    result.textContent = r.name;
+    result.onclick = () => { follow(r,true); query.value=''; results.textContent=''; query.focus(); };
+    results.append(result);
+  }
+  if (!results.childElementCount) results.textContent = 'Ningún Pasajero del día coincide';
+};
+document.onkeydown = e => {
+  if (e.key==='Escape') { results.textContent=''; popup.textContent=''; }
+};
+$('#date').onchange = event => {
+  const empty = event.target.value!=='2026-12-04';
+  $('#empty').hidden = !empty;
+  $('main').hidden = $('footer').hidden = query.disabled = empty;
+  query.value = results.textContent = '';
+  selected = following = null;
+  move(0,0);
+  refresh();
+};
+refresh();
+</script>
+</body>
+</html>

@@ -7,7 +7,8 @@ import { LIVE_REFRESH_MS, LiveMapPage } from "./LiveMapPage";
 class DomNode {
   parentNode: DomNode | null = null;
   childNodes: DomNode[] = [];
-  style = {};
+  style = { setProperty: vi.fn() };
+  focus = vi.fn();
   namespaceURI = "http://www.w3.org/1999/xhtml";
   attrs = new Map<string, string>();
   listeners = new Map<string, Set<EventListener>>();
@@ -80,12 +81,18 @@ class TestMap extends EventTarget {
     centers.push(center);
     for (const type of ["movestart", "move", "moveend"]) this.emit(type);
   }
+  fitBounds = vi.fn();
   getLayer() { return undefined; }
   getSource() { return undefined; }
   remove() {}
 }
 
 vi.mock("maplibre-gl", () => ({
+  LngLatBounds: class {
+    points: Point[] = [];
+    extend(point: Point) { this.points.push(point); }
+    isEmpty() { return !this.points.length; }
+  },
   Map: TestMap, Marker: TestMarker, setWorkerUrl: vi.fn(),
   Popup: class { setDOMContent() { return this; } },
 }));
@@ -121,6 +128,7 @@ async function mount(passenger?: LiveStop) {
   const win = { HTMLIFrameElement: class {}, HTMLElement: DomNode, Node: DomNode };
   const doc = Object.assign(new DomNode("#document", 9), {
     defaultView: win, body: new DomNode("BODY"), documentElement: new DomNode("HTML"),
+    createElementNS: (ns: string, tag: string) => Object.assign(new DomNode(tag), { namespaceURI: ns }),
     createElement: (tag: string) => new DomNode(tag.toUpperCase()),
     createTextNode: (value: string) => new DomNode("#text", 3, value),
     createComment: (value: string) => new DomNode("#comment", 8, value),
@@ -151,6 +159,12 @@ afterEach(async () => {
 async function follow() {
   const target = container.find("follow-route-1");
   expect(target?.textContent).toBe("Seguir");
+  await click("follow-route-1");
+}
+
+async function click(testId: string) {
+  const target = container.find(testId);
+  expect(target?.nodeName).toBe("BUTTON");
   await act(async () => {
     const click = new Event("click", { bubbles: true });
     Object.defineProperty(click, "target", { value: target });
@@ -164,12 +178,104 @@ async function refresh(next: LiveRoute[] | null) {
 }
 
 function vehicles() {
-  return [...markers].filter(marker => marker.options.element.className === "live-vehicle-marker")
+  return [...markers].filter(marker => marker.options.element.className.split(" ").includes("live-vehicle-marker"))
     .map(marker => marker.point);
 }
 
 const label = () => container.find("follow-label")?.textContent;
 const following = "Siguiendo al Recorrido #1";
+
+const trackedVehicles = () => [...markers].filter(m => m.options.element.className.includes("live-vehicle-followed"))
+  .map(m => m.point);
+
+it("features one route without following, frames the day once and remembers explicit deselection", async () => {
+  await mount();
+  const panel = () => container.find("live-panel")!.textContent;
+  expect(panel()).toContain("TEST1");
+  expect(panel()).toContain("Sin paradas pendientes");
+  expect(panel()).not.toContain("TEST2");
+  expect(container.find("route-card-1")?.textContent).not.toContain("TEST1");
+  expect(container.find("select-route-1")?.getAttribute("aria-pressed")).toBe("true");
+  expect(map.fitBounds).toHaveBeenCalledWith(expect.objectContaining({ points: [[10, 1], [20, 2]] }), expect.objectContaining({ duration: 0 }));
+  await refresh([route(2, 21), route(1, 11)]);
+  expect(panel()).toContain("TEST1");
+  await click("select-route-1");
+  await refresh([route(1, 12), route(2, 22)]);
+  expect(panel()).toBe("Elegí un recorrido para ver sus paradas.");
+  expect(container.find("live-map-container")?.textContent).toContain("Sin selección");
+  expect(container.find("stop-follow")).toBeUndefined();
+  expect(trackedVehicles()).toEqual([]);
+  expect(centers).toEqual([]);
+  expect(map.fitBounds).toHaveBeenCalledTimes(1);
+});
+
+it("lets the operator select a different trail without changing which vehicle is followed", async () => {
+  await mount();
+  await follow();
+  const selected = (id: number) => container.find(`select-route-${id}`)?.getAttribute("aria-pressed");
+  expect(selected(1)).toBe("true");
+  await click("select-route-2");
+  expect(selected(1)).toBe("false");
+  expect(selected(2)).toBe("true");
+  expect(container.find("live-panel")?.textContent).toContain("TEST2");
+  expect(container.find("live-panel")?.textContent).not.toContain("TEST1");
+  expect(trackedVehicles()).toEqual([[10, 1]]);
+  expect(container.find("live-map-container")?.textContent).toContain("Seleccionado: #2");
+  expect(label()).toBe(following);
+  await click("select-route-2");
+  expect(selected(2)).toBe("false");
+  expect(container.find("live-panel")?.textContent).toBe("Elegí un recorrido para ver sus paradas.");
+  expect(trackedVehicles()).toEqual([[10, 1]]);
+  expect(label()).toBe(following);
+  expect(centers).toEqual([[10, 1]]);
+});
+
+it("distinguishes a route in progress from a current, missing or stale phone position", async () => {
+  await mount();
+  const old = route(3, 30);
+  old.currentPosition!.phoneTime = new Date(Date.now() - 180_000).toISOString();
+  await refresh([route(1, 10), route(2, null), old]);
+  await click("select-route-2");
+  expect(container.find("live-panel")?.textContent).toContain("En curso");
+  expect(container.find("live-panel")?.textContent).toContain("Sin posición todavía");
+  expect(container.find("route-card-2")?.textContent).toContain("Sin posición todavía");
+  expect(container.find("route-age-2")).toBeUndefined();
+  await click("select-route-3");
+  expect(container.find("live-panel")?.textContent).toContain("sin posición desde 08:00");
+  expect(container.find("route-position-3")?.textContent).toBe("Celular, 08:00");
+  expect(container.find("route-age-3")?.textContent).toBe("sin posición desde 08:00");
+  expect(container.find("route-age-1")?.textContent).toBe("en vivo");
+  await click("select-route-1");
+  await refresh(null);
+  expect(container.find("live-panel")?.textContent).toContain("Sin actualizar");
+  expect(container.find("route-card-1")?.textContent).not.toContain("en vivo");
+  expect(container.find("route-position-1")?.textContent).toBe("Celular, 08:00");
+});
+
+it("identifies a vehicle by route on the map and names the interactive marker", async () => {
+  await mount();
+  const vehicle = [...markers][0].options.element;
+  expect(vehicle.textContent).toContain("#1");
+  expect(vehicle.role).toBe("button");
+  expect(vehicle.ariaLabel).toContain("TEST1");
+  expect(vehicle.ariaLabel).toContain("en vivo");
+  await refresh(null);
+  expect([...markers][0].options.element.title).not.toContain("en vivo");
+});
+
+it("Dejar de seguir leaves the selected trail and fresh positions in place without recentering", async () => {
+  await mount();
+  await follow();
+  expect(container.find("stop-follow")?.textContent).toBe("Dejar de seguir");
+  await click("stop-follow");
+  expect(trackedVehicles()).toEqual([]);
+  expect(container.find("select-route-1")?.focus).toHaveBeenCalledTimes(1);
+  await refresh([route(1, 12)]);
+  expect(label()).toBeUndefined();
+  expect(container.find("select-route-1")?.getAttribute("aria-pressed")).toBe("true");
+  expect(vehicles()).toEqual([[12, 1]]);
+  expect(centers).toEqual([[10, 1]]);
+});
 
 it("keeps the selected route centered through live polls, reordering, resize and programmatic zoom", async () => {
   await mount();
@@ -246,6 +352,7 @@ it("keeps following a passenger from planned pickup to boarding", async () => {
   };
   await mount(pickup);
   expect(label()).toBe("Lo busca el Recorrido #1, 08:05 planificada");
+  expect(trackedVehicles()).toEqual([[10, 1]]);
   const highlighted = () => [...markers].filter(m => m.options.element.className.includes("highlighted"));
   expect(highlighted().map(m => m.point)).toEqual([[30, 3]]);
   await refresh([route(2, 21), route(1, 11, [{ ...pickup, status: "subio", completed: true }])]);

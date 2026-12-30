@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<title>Prueba de campo · GPS</title>
+<style>
+  :root { --ink:#102f3b; --muted:#496571; --sea:#006b60; --line:#d9e5e4; --mint:#bdf4cb; --red:#962f24 }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); background:#edf4f1 radial-gradient(#cedfdb 1px,transparent 1px) 0 0/22px 22px;
+    font:1.07rem/1.55 "Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere }
+  header, main { width:min(68rem,94%); margin:auto }
+  header, nav, .row, .tools, .brand, .choice { display:flex; align-items:center; gap:.65rem; justify-content:space-between }
+  header { padding:1.3rem 0; flex-wrap:wrap }
+  a { color:var(--sea); text-underline-offset:.18em }
+  button, select, a { font:inherit; font-weight:650; cursor:pointer }
+  button, select, nav a { color:inherit; border-radius:.7rem; padding:.62rem 1rem; background:white; border:1px solid #afc6c5; font-size:.95rem; min-height:44px }
+  button:hover, select:hover, nav a:hover, .choice:hover { background:#e3f6ed; color:var(--sea); border-color:var(--sea) }
+  :focus-visible { outline:3px solid #227bdb; outline-offset:3px }
+  h1:focus { outline:none }
+  .brand, nav a, .choice { text-decoration:none }
+  .brand { font-size:1.1rem; letter-spacing:-.025em; color:var(--ink); min-height:44px }
+  .stop { color:var(--red); border-color:#d6aba3; background:#fff6f1 }
+  .stop:hover { background:#ffe0d4; color:#782213; border-color:currentColor }
+  main { background:white; border-radius:1.65rem; box-shadow:0 14px 42px #113e4814; margin-bottom:2rem }
+  article, #cover { display:grid; grid-template-columns:17rem minmax(0,1fr); min-height:36rem }
+  aside, .poster { padding:2rem; color:white; background:var(--ink); border-radius:1.65rem 0 0 1.65rem }
+  aside h2 { margin:.4rem 0 1.6rem; font-size:1.38rem }
+  #phases { display:grid }
+  #phases a { display:flex; gap:.8rem; align-items:center; color:#c0d4d7; font-weight:500; font-size:.95rem; min-height:46px; text-decoration:none }
+  #phases a:hover { text-decoration:underline }
+  #phases a::before { content:""; width:.62rem; height:.62rem; border-radius:50%; border:2px solid currentColor }
+  #phases a[aria-current] { color:var(--mint); font-weight:700 }
+  #phases a[aria-current]::before { background:currentColor; box-shadow:0 0 0 5px #bdf4cb1a }
+  #phases a:focus-visible { outline-color:var(--mint) }
+  .paper, .welcome { padding:clamp(1.35rem,4vw,3.4rem); display:flex; flex-direction:column; justify-content:center; min-width:0 }
+  .paper { padding-block:2rem }
+  .row { flex-wrap:wrap }
+  #jump { max-width:100%; min-width:0; text-overflow:ellipsis; font-weight:500; color:var(--muted) }
+  progress { width:100%; height:5px; accent-color:var(--sea); margin:1rem 0 1.8rem; border:0; background:var(--line) }
+  progress::-webkit-progress-bar { background:var(--line) }
+  progress::-webkit-progress-value { background:var(--sea) }
+  progress::-moz-progress-bar { background:var(--sea) }
+  section { flex:1 }
+  h1, h2, p { margin:0 0 1rem }
+  h1, h2 { line-height:1.1; letter-spacing:-.036em; text-wrap:balance }
+  h1 { font-size:clamp(1.85rem,3.5vw,2.65rem) }
+  .kicker, #count { font-size:.84rem; font-weight:750; text-transform:uppercase; letter-spacing:.08em; color:var(--sea) }
+  aside .kicker, .poster .kicker { color:var(--mint) }
+  ol, ul { padding:0; list-style:none; margin:1.3rem 0; counter-reset:item }
+  li { padding-left:2.65rem; position:relative; margin:.95rem 0 }
+  li::before { counter-increment:item; content:counter(item); position:absolute; top:.08rem; left:0; font:bold .94rem/1.85rem system-ui;
+    width:1.85rem; text-align:center; background:#def3eb; color:var(--sea); border-radius:50% }
+  ul li::before { content:""; background:#36816d; width:.7rem; height:.7rem; top:.48rem; left:.5rem }
+  .note, .warn { background:#eaf6ef; padding:.9rem 1.1rem; border-radius:.75rem; font-size:1rem }
+  .warn { background:#fff1dc; color:#693e0b }
+  small { display:block; color:var(--muted); line-height:1.45; font-size:.88rem }
+  nav { margin-top:1.6rem; padding-top:1.3rem; border-top:1px solid var(--line) }
+  .primary { background:var(--sea); color:white; border-color:transparent }
+  .primary:hover { color:white; background:#064a49 }
+  #cover { grid-template-columns:40% minmax(0,1fr) }
+  .poster { display:flex; flex-direction:column; justify-content:space-between; gap:1rem; padding:2.5rem; background:linear-gradient(145deg,#123744,#0c4749) }
+  .poster svg { width:100%; max-height:21rem }
+  .welcome h1 { font-size:clamp(2.25rem,4.4vw,3.45rem); max-width:12ch }
+  .choice { padding:1.2rem; border:1px solid #b8d1cd; border-radius:1rem; margin-top:1rem; font-size:1.24rem }
+  .choice small { margin-top:.15rem; font-weight:450; font-size:1rem }
+  .choice::after { content:"→"; font-size:1.7rem }
+  .ages { display:grid; gap:.45rem; margin:1.2rem 0 }
+  .ages div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.35rem; padding:.75rem 1rem; font-variant-numeric:tabular-nums; border-radius:.65rem; background:#edf1f4 }
+  .ages div:first-child { background:#def3eb; color:#055745 }
+  .ages div:nth-child(2) { background:#fff1dc; color:#693e0b }
+  .help { padding:.3rem .5rem; background:none; color:var(--sea); border:none; text-decoration:underline dotted; text-underline-offset:.25em }
+  .help::before { content:"?"; display:inline-block; width:1.25rem; line-height:1.25rem; border:1px solid; border-radius:50%; margin-right:.45rem }
+  [role=tooltip] { position:fixed; z-index:1; max-width:min(24rem,93vw); padding:1rem; color:white; background:var(--ink); font-size:.96rem; border-radius:.75rem; box-shadow:0 8px 22px #00142230 }
+  dialog { width:min(94vw,34rem); padding:1.65rem; color:inherit; border:0; border-radius:1rem }
+  dialog::backdrop { background:#051b25b8 }
+  dialog h3 { font-size:1.05rem; margin:1rem 0 .4rem }
+  #glossary, #access { max-height:calc(100dvh - 2rem); overflow:auto; overflow-wrap:normal }
+  #glossary button, #backToStep { flex:none; white-space:nowrap }
+  #access h2 { flex:1; margin:0; font-size:1.45rem }
+  #accessRole::before { content:"· " }
+  .sequence { display:flex; justify-content:space-between; align-items:center; margin:1rem 0; position:relative }
+  .sequence::before { content:""; position:absolute; width:100%; height:4px; background:var(--sea); z-index:-1 }
+  .sequence b { background:#ffcc76; border:2px solid var(--ink); border-radius:50%; font-size:.9rem;
+    width:clamp(1.9rem,9vw,2.6rem); aspect-ratio:1; display:grid; place-items:center }
+  .sequence i { background:var(--sea); color:white; border-radius:.4rem; font:bold .85rem system-ui; padding:.32rem }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:.75rem 1rem; font-size:1rem; line-height:1.4 }
+  dt { font-weight:700; color:var(--sea) }
+  dd { margin:0 }
+  .shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; margin:.75rem 0 }
+  #access a { display:flex; align-items:center; min-height:44px; border-radius:.55rem; padding:.5rem .75rem; font-size:.96rem }
+  #access a:not(.primary) { background:#eaf6ef }
+  #access a:not(.primary):hover { background:#d0efdf }
+  #access a[target]::after { content:"↗"; margin-left:auto; padding-left:.35rem }
+  #access label { display:block; font-size:1rem; font-weight:700; margin-bottom:.25rem }
+  #field { width:100%; min-width:0; font:1rem system-ui; padding:.7rem; color:var(--ink); border:1px solid #64847e; border-radius:.6rem; margin:.55rem 0 }
+  #fieldError { color:var(--red) }
+  #access .warn { font-size:.94rem; margin:1rem 0 0 }
+  @media(max-width:650px) {
+    .tools { flex:1 1 100%; justify-content:space-evenly }
+    .tools button { flex:1; padding-inline:.35rem }
+    dialog { padding:1.1rem }
+    dl { gap:.65rem; font-size:.95rem }
+  }
+  @media(max-width:440px) {
+    .tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    #access a { padding:.45rem; font-size:.9rem }
+    #accessRole { display:block; font-size:1rem; color:var(--sea); margin-top:.3rem; letter-spacing:normal }
+    #accessRole::before { content:none }
+    #glossary button, #backToStep { padding-inline:.7rem }
+  }
+  #flow { width:min(95vw,62rem); padding:1rem; max-height:94dvh }
+  iframe { width:100%; border:0; height:clamp(32rem,76dvh,47rem); display:block; border-radius:.8rem; margin-top:.7rem }
+  .map { width:100%; max-width:32rem; display:block; margin:0 auto 1rem; background:#ecf4ef; border-radius:1rem; font:bold 15px "Segoe UI",system-ui,sans-serif; fill:var(--ink) }
+  .street { stroke:white; stroke-width:28; fill:none }
+  .road { stroke:var(--sea); stroke-width:7; fill:none; stroke-linejoin:round }
+  .pin { fill:#ffcc76; stroke:var(--ink); stroke-width:2 }
+  .turn { fill:var(--ink) }
+  .mobile { display:none }
+  @media(max-width:800px) {
+    header { padding:.65rem 0; font-size:.9rem }
+    article, #cover { grid-template-columns:100%; min-height:0 }
+    .poster, aside { padding:1.1rem 1.4rem; border-radius:1.65rem 1.65rem 0 0 }
+    .poster { display:grid; grid-template-columns:1fr 34%; align-items:center }
+    .poster svg { grid-area:1/2/3; max-height:8rem }
+    aside { display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:center; justify-content:space-between }
+    aside h2 { font-size:1.05rem; margin:0 }
+    #phases { display:none }
+    .paper { padding:1.25rem }
+    progress { margin:.8rem 0 1.3rem }
+    .tools { gap:.35rem }
+    .tools button, nav a { padding:.6rem .75rem }
+    .mobile { display:block }
+    #flow { padding:.6rem; width:91vw }
+  }
+  @media(max-width:550px) {
+    body { font-size:1rem }
+    header { gap:.35rem }
+    .brand { font-size:1rem; gap:.4rem }
+    .brand svg { width:29px }
+    #count { font-size:.76rem; display:grid; letter-spacing:.045em }
+    #stage { font-size:.89rem }
+    #jump { flex:1; padding-inline:.45rem; font-size:.9rem }
+    .map { width:calc(100% + 1.5rem); margin-inline:-.75rem }
+    .choice { padding:.95rem; font-size:1.12rem }
+  }
+  @media(max-width:390px) {
+    .brand { width:100%; justify-content:center }
+    .tools { width:100%; justify-content:space-evenly }
+    .tools button { flex:1 }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#inicio" aria-label="Prueba de campo · Inicio">
+    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36">
+      <rect width="36" height="36" rx="11" fill="#006b60"/>
+      <path d="M9 25V15a5 5 0 0 1 10 0v6a4 4 0 0 0 8 0V11" stroke="white" stroke-width="3" fill="none"/>
+      <circle cx="9" cy="25" r="4" fill="#ffcc76"/><circle cx="27" cy="11" r="4" fill="#bdf4cb"/>
+    </svg>Prueba de campo
+  </a>
+  <div class="tools">
+    <button hidden id="showGlossary" aria-haspopup="dialog">Glosario</button>
+    <button hidden id="showAccess" aria-haspopup="dialog">Accesos</button>
+    <button id="showFlow" aria-haspopup="dialog">Ver flujo</button>
+    <button id="showStop" class="stop" aria-haspopup="dialog">Cortamos</button>
+  </div>
+</header>
+<main>
+  <div id="cover">
+    <div class="poster">
+      <span class="kicker">Guía de seguimiento GPS</span>
+      <svg aria-hidden="true" viewBox="0 0 320 310">
+        <g stroke="#ffffff18" fill="none" stroke-width="10" transform="rotate(-18 160 150)">
+          <path d="M48 18V280 M145 15V296 M248 40V298 M20 82H300 M8 175H313 M30 260H290"/>
+        </g>
+        <path d="M62 239L170 204Q193 197 186 174L170 125Q163 103 184 96L258 72" stroke="#bdf4cb" fill="none" stroke-width="5" stroke-dasharray="7 10" stroke-linecap="round"/>
+        <circle cx="62" cy="239" r="15" fill="#bdf4cb"/><circle cx="62" cy="239" r="7" fill="#123744"/>
+        <path d="M258 76Q229 49 229 34a29 29 0 1 1 58 0Q287 49 258 76" fill="#ffcc76"/>
+        <circle cx="258" cy="34" r="11" fill="#123744"/>
+        <g transform="translate(166 131) rotate(-18)">
+          <rect x="-31" y="4" rx="9" width="62" height="94" fill="#03242e" opacity=".6"/>
+          <rect x="-30" rx="14" width="60" height="90" fill="white"/>
+          <path d="M-24 28Q0 18 24 28L20 43H-20Z M-20 69H20L23 79H-23Z" fill="#144450"/>
+          <rect x="-16" y="48" width="32" height="16" rx="4" fill="#c3ecdf"/>
+          <path d="M-23 10h10M13 10h10" stroke="#ffbb55" stroke-width="6" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <b>2 horas de observación<br>+ preparación y cierre</b>
+    </div>
+    <div class="welcome">
+      <h1 tabindex="-1">¿Qué te toca hacer?</h1>
+      <p>Vamos a comprobar si Oficina puede seguir los celulares del equipo. Quien maneja solo conduce.</p>
+      <a class="choice" href="#oficina"><span>Estoy en Oficina<small>Mirás el mapa y anotás lo que cambia.</small></span></a>
+      <a class="choice" href="#acompanante"><span>Soy acompañante<small>Probás los celulares con el vehículo estacionado.</small></span></a>
+    </div>
+  </div>
+  <article hidden>
+    <aside><span class="kicker">Tu tarea</span><h2 id="role"></h2><div id="phases" role="navigation" aria-label="Etapas"></div></aside>
+    <div class="paper">
+      <div class="row"><span id="count"><span id="stage" class="mobile"></span><span id="number"></span></span><select id="jump" aria-label="Ir a un paso"></select></div>
+      <progress aria-label="Avance en la guía"></progress>
+      <section data-key="puesto" data-for="oficina" data-phase="Preparación">
+        <h1>Prepará el mapa</h1>
+        <p>Quedate en una PC fija con Internet y corriente, sin suspensión ni reinicios. Reservá dos horas más preparación y cierre.</p>
+        <ol>
+          <li>Entrá solo a <b>Prueba de campo</b> con tu código de acceso. Abrí <b>Live map</b> y elegí hoy en <b>Fecha</b>, hora de Tucumán.</li>
+          <li>Identificá los tres Recorridos de prueba. Si falta el plan o no carga el mapa, <b>no den la salida</b>.</li>
+          <li>Acordá los códigos con el acompañante: <b>A</b> Android, <b>B</b> iPhone y <b>C</b> opcional. Usá las tarjetas si los vehículos se superponen.</li>
+        </ol>
+        <p class="note">Tu tarea es comprobar qué llegó. Que el celular diga «Seguimiento activo» no alcanza.</p>
+        <button class="help" data-tip="El menú de pasos te lleva directo al control que necesités. Para cambiar de rol, volvé a Prueba de campo.">Cómo moverte por la guía</button>
+      </section>
+      <section data-key="puesto" data-for="acompanante" data-phase="Preparación">
+        <h1>Prepará los celulares</h1>
+        <p>Reservá dos horas más preparación y cierre. Llevá <b>A</b> Android y <b>B</b> iPhone. Un tercer celular <b>C</b> es opcional.</p>
+        <ol>
+          <li>Con datos móviles, abrí el acceso privado de Chofer para <b>Prueba de campo</b>. Android: Chrome → menú → instalar. iPhone: Safari → Compartir → Agregar al inicio.</li>
+          <li>Desde el ícono, en <b>Driver sign-in</b>, usá la cuenta de prueba propia de cada equipo. En <b>Device name</b> poné su letra → <b>Sign in</b>.</li>
+          <li>En <b>Today</b>, confirmá con Oficina la fecha de hoy, el vehículo ficticio y la versión de cada Recorrido.</li>
+        </ol>
+        <p class="note">Usá otro dispositivo para hablar con Oficina, navegar y medir el tiempo. Nunca el que estás probando.</p>
+      </section>
+      <section data-key="acuerdos">
+        <h1>Antes de habilitar el GPS</h1>
+        <ul>
+          <li>Solo voluntarios del equipo, sin clientes. Cada uno aceptó por escrito guardar su ubicación durante la prueba y borrarla al terminar. Guardá los permisos aparte.</li>
+          <li>Solo en <b>Prueba de campo</b>, aislada. Todo es ficticio menos esas ubicaciones. Nada de capturas, videos, nombres, direcciones ni coordenadas en el registro. No compartas posiciones reales por chat ni con otros servicios.</li>
+          <li>Acordá quién verifica el borrado, dónde reunirse y cómo avisar por otro medio.</li>
+        </ul>
+        <p class="warn">Cualquiera puede decir <b>«cortamos»</b> por riesgo, malestar, retiro del permiso, datos expuestos o dudas sobre el entorno. Frená la prueba y seguí <b>Cortamos</b> arriba.</p>
+      </section>
+      <section data-key="equipo">
+        <h1>Si falta algo, no salgan</h1>
+        <ul>
+          <li>Quien prepara la prueba (Operación) confirmó el borrado anterior, la versión en uso, el mapa y ambos accesos por datos móviles.</li>
+          <li>Hay tres Recorridos publicados para hoy, sin actividad, con cuatro Traslados cada uno.</li>
+          <li>Como mínimo: una persona en Oficina, otra que solo conduce y un acompañante. Solo el acompañante toca los celulares, <b>de a uno y estacionados</b>.</li>
+          <li>Vehículo apto, cinturones, combustible, soportes fuera de la vista del conductor, batería y carga de reserva. Hay luz y tiempo para volver sin apuro.</li>
+        </ul>
+        <p class="note">Confirmá todo de nuevo si cambia un acceso. Interrumpí la serie; en iPhone reinstalá desde el nuevo acceso. No mezcles resultados.</p>
+      </section>
+      <section data-key="circuito" data-phase="Circuito">
+        <h1>Elegí una vuelta en Yerba Buena</h1>
+        <p>Son dos opciones residenciales desde <b>Plaza APUNT</b>, aparte de la prueba formal en San Miguel de Tucumán. Que sean calles de barrio no garantiza poco tránsito. Evitá la hora pico.</p>
+        <ol>
+          <li>Hoy, antes de salir, verificá con Operación que el sistema de prueba cubra la zona. Revisá ida y regreso por separado: sentidos, giros, cortes y señales en cada tramo y en dos cruces clave.</li>
+          <li>Verificá estacionamiento legal y seguro en la base <b>P0</b> y en <b>P1 y P2</b>, lejos de esquinas. Reservá 5–10 minutos por pausa para mirar el mapa. Si sobra tiempo, esperá estacionado.</li>
+        </ol>
+        <p class="warn">¿Hay dudas? Descartá ese tramo. En marcha mandan las señales: buscá dónde estacionar, sin improvisar, girar en U ni encadenar las dos vueltas.</p>
+        <button class="help" data-tip="Usá solo puntos públicos y códigos para los cruces. Anotá qué mapa y versión usaste, modo auto, orden, extremos, desvíos, señales y decisión. Compará indicaciones manuales y navegador por separado. Si recalcula, repetí todo estacionados.">Cómo revisar los cruces</button>
+      </section>
+      <section data-key="vuelta-a">
+        <h1>Vuelta A · 553 m</h1>
+        <p>La más corta. Desde la plaza, Kennedy al sur. Tres giros a la izquierda y el último a la derecha.</p>
+        <svg class="map" role="img" aria-label="P0 Plaza APUNT, John F. Kennedy al sur, izquierda en Papa Francisco (P1), izquierda en Rojas Paz, izquierda en Ramón Carrillo (P2), derecha en Kennedy hasta la plaza." viewBox="0 0 420 292">
+          <path class="street" d="M78 0V292 M0 232H420 M78 102H420 M342 0V292"/>
+          <rect x="114" y="12" width="180" height="62" rx="12" fill="#cfe9ce"/>
+          <path class="road" d="M73 42V232H342V102H83V42"/>
+          <path class="turn" d="M66 154l7 14 7-14z M76 80l7-14 7 14z M143 223l16 9-16 9z M275 223l16 9-16 9z M333 171l9-16 9 16z M276 93l-16 9 16 9z M142 93l-16 9 16 9z"/>
+          <g text-anchor="middle">
+            <text x="204" y="49">Plaza APUNT</text>
+            <text transform="translate(45 145) rotate(-90)">John F. Kennedy</text>
+            <text x="210" y="146">Ramón Carrillo</text>
+            <text transform="translate(376 168) rotate(-90)">Rojas Paz</text>
+            <text x="210" y="277">Papa Francisco</text>
+            <circle class="pin" cx="78" cy="42" r="18"/><text x="78" y="47">P0</text>
+            <circle class="pin" cx="210" cy="232" r="18"/><text x="210" y="237">P1</text>
+            <circle class="pin" cx="210" cy="102" r="18"/><text x="210" y="107">P2</text>
+          </g>
+        </svg>
+        <p class="note">Esquema, no navegación. Paradas propuestas. En P1 revisá el primer giro; en P2 compará los otros dos con Oficina.</p>
+        <button class="help" data-tip="E1: Kennedy → Papa Francisco. E2: Papa Francisco → Rojas Paz. E3: Rojas Paz → Ramón Carrillo.">¿Qué giros comparo?</button>
+        <small>© OpenStreetMap contributors · ODbL · openstreetmap.org/copyright</small>
+        <button class="help" data-tip="Plaza APUNT: vía 556854053. Kennedy figura como «John f. Kenedy». Distancia aproximada de OSRM público para auto con puntos públicos, no del servidor de prueba.">Origen de la distancia</button>
+      </section>
+      <section data-key="vuelta-b">
+        <h1>Vuelta B · 1.354 m</h1>
+        <p>Para observar un tramo más largo. Salí por Kennedy al norte. Todos los giros son a la derecha.</p>
+        <svg class="map" role="img" aria-label="P0 Plaza APUNT, John F. Kennedy al norte, derecha en San Juan (P1), Zelaya Ortiz, Papa Francisco (P2), Juan XXIII, San Juan y Kennedy hasta la plaza." viewBox="0 0 420 292">
+          <path class="street" d="M54 0V292 M360 0V292 M0 54H420 M0 237H420 M164 54V169"/>
+          <rect x="197" y="94" width="132" height="56" rx="12" fill="#cfe9ce"/>
+          <path class="road" d="M169 122V54H360V237H54V54H159V122"/>
+          <path class="turn" d="M162 90l7-14 7 14z M152 80l7 14 7-14z M94 45l16 9-16 9z M202 45l16 9-16 9z M304 45l16 9-16 9z M351 132l9 16 9-16z M300 228l-16 9 16 9z M127 228l-16 9 16 9z M45 148l9-16 9 16z"/>
+          <g text-anchor="middle">
+            <text x="263" y="127">Plaza APUNT</text>
+            <text x="163" y="171">John F. Kennedy</text>
+            <text x="211" y="25">San Juan</text>
+            <text transform="translate(395 148) rotate(-90)">Zelaya Ortiz</text>
+            <text transform="translate(27 148) rotate(-90)">Juan XXIII</text>
+            <text x="210" y="280">Papa Francisco</text>
+            <circle class="pin" cx="164" cy="122" r="18"/><text x="164" y="127">P0</text>
+            <circle class="pin" cx="261" cy="54" r="18"/><text x="261" y="59">P1</text>
+            <circle class="pin" cx="210" cy="237" r="18"/><text x="210" y="242">P2</text>
+          </g>
+        </svg>
+        <p class="note">Esquema, no navegación. Paradas propuestas. Usá P1 para ver el mapa de cerca y P2 para comparar a escala de barrio. Volvé a P0 y estacioná.</p>
+        <button class="help" data-tip="E1: Kennedy → San Juan. E2: San Juan → Zelaya Ortiz. E3: Zelaya Ortiz → Papa Francisco.">¿Qué giros comparo?</button>
+        <small>© OpenStreetMap contributors · ODbL · openstreetmap.org/copyright</small>
+        <button class="help" data-tip="Plaza APUNT: vía 556854053. Kennedy figura como «John f. Kenedy». Distancia aproximada de OSRM público para auto con puntos públicos, no del servidor de prueba.">Origen de la distancia</button>
+      </section>
+      <section data-key="registro" data-phase="En la base">
+        <h1>Una hoja por celular</h1>
+        <p>Sincronizá relojes. Usá cronómetro aparte y tiempo desde la partida: <b>+minutos:segundos</b>. El acompañante avisa por códigos y Oficina anota.</p>
+        <ol>
+          <li>Arriba: letra, modelo, sistema, navegador y versiones, instalación, permiso, lugar en cabina, brillo, ahorro y bloqueo automático.</li>
+          <li>Por caso: inicio y fin, qué se esperaba, qué mostró cada lado y qué tuvieron que hacer.</li>
+          <li>Elegí <b>OK</b>, <b>falló</b>, <b>pendiente</b> o <b>no observable</b>. Si no lo viste, no pongas cero. Repetí en otra fila, nunca de memoria.</li>
+        </ol>
+        <p class="note">Ejemplo ficticio · B · +62:10 a +64:10 · Bloqueo · Al volver, Oficina no vio puntos nuevos. Hubo que reabrir. Falló.</p>
+      </section>
+      <section data-key="inicio-gps">
+        <h1>Primera señal en P0</h1>
+        <ol>
+          <li>Con todo aprobado, el acompañante toca <b>Acknowledge version …</b> si aparece y después <b>Start Recorrido</b>. Permití ubicación precisa. Sin C, no inicies el tercero.</li>
+          <li>Oficina busca <b>En curso</b> y <b>Celular</b> en cada tarjeta. El acompañante cierra y vuelve a abrir desde el ícono, sin cerrar sesión. Anotá si recarga, pide permiso o retoma solo.</li>
+          <li>Esperá otra posición reciente de cada uno. Si falta, revisá cuenta, fecha, permiso, pantalla y conexión. <b>No salgan sin confirmación.</b></li>
+        </ol>
+        <p class="note">Antes de partir, anotá batería y datos móviles. Brillo fijo, sin Wi-Fi, carga ni otras apps durante la primera hora. Dejá la app visible.</p>
+      </section>
+      <section data-key="pantalla" data-for="acompanante" data-phase="00–15 min">
+        <h1>Pantalla encendida</h1>
+        <p>Iniciá el reloj. Salí de P0, avisá el primer giro (E1) y estacioná en P1. Dejá la app visible <b>15 minutos sin tocarla</b>, aunque lleguen antes.</p>
+        <p class="note">Buscá «Seguimiento activo» y «Mantené la app visible y la pantalla encendida». Si la pantalla se apaga sola, anotá cuándo y si hubo que intervenir.</p>
+        <p>La primera hora es sin cortes provocados. No aceleres ni demores el tránsito para cumplir los tiempos. Si hace falta, extendé o repetí.</p>
+        <button class="help" data-tip="Que siga encendida no prueba que la app haya evitado el bloqueo. El aviso debe seguir ahí, como alerta si esa función no está disponible.">¿Qué significa el aviso?</button>
+      </section>
+      <section data-key="edad" data-for="oficina" data-phase="00–15 min">
+        <h1>¿Está al día?</h1>
+        <p>En cada tarjeta, contá las actualizaciones que viste y cuántas dijeron «en vivo». Anotá cortes y momentos sin observar. Hacé a la vez la prueba de <b>Seguir</b> del próximo paso.</p>
+        <div class="ages">
+          <div><b>en vivo</b><span>Hasta 60 s</span></div>
+          <div><b>hace N s</b><span>Más de 60 y hasta 120 s</span></div>
+          <div><b>sin posición desde HH:MM</b><span>Más de 120 s · gris</span></div>
+        </div>
+        <p>El tiempo corre desde que el <b>Celular</b> tomó el punto. Con <b>Última marca</b> o un Recorrido cerrado no se muestra: no son puntos nuevos del GPS.</p>
+        <button class="help" data-tip="Como máximo toma un punto cada 15 s y descarta lecturas con más de 100 m de error informado. Intenta enviar cada 30 s; Oficina consulta cada 15 s aproximadamente. No hay garantía de entrega.">Ritmo de actualización</button>
+      </section>
+      <section data-key="seguir" data-for="oficina">
+        <h1>¿El mapa lo sigue?</h1>
+        <ol>
+          <li>Al empezar, elegí una tarjeta con posición y tocá <b>Seguir</b>. Esperá tres actualizaciones en las que cambien ambas unidades, sin tocar el mapa.</li>
+          <li>En cada una anotá por separado si ves «Siguiendo al Recorrido #…», <b>Dejar de seguir</b>, si se movió el marcador y si al final quedó centrado.</li>
+          <li>Después cambiá el tamaño de la ventana. Debería seguir centrando. Si se pierde, anotá en qué actualización fue.</li>
+        </ol>
+        <p class="warn">Perder el centro no es perder GPS. Si falta señal reciente, compará con el otro equipo y revisá relojes, fuente, permiso, pantalla y conexión.</p>
+      </section>
+      <section data-key="gestos" data-for="oficina" data-phase="15–45 min">
+        <h1>Mové el mapa a mano</h1>
+        <p>Hacé una serie arrastrando y otra cambiando el zoom. Mantené el mismo navegador y tamaño inicial. Separalas del control de giros.</p>
+        <ol>
+          <li>Con <b>Seguir</b> activo, hacé un solo gesto. Debe dejar de centrar, pero no de actualizar.</li>
+          <li>Esperá dos actualizaciones sin tocar. Volvé a pulsar <b>Seguir</b>.</li>
+          <li>Comprobá que se centre enseguida y al actualizar. Registrá cada resultado, distinguiendo el gesto de una pérdida espontánea.</li>
+        </ol>
+      </section>
+      <section data-key="giros" data-phase="15–45 min">
+        <h1>Compará tres giros</h1>
+        <p>De P1 a P2, avisá los giros E2 y E3. Mantené las pantallas encendidas. Estacionados, comparen entrada, giro y salida de E1 a E3.</p>
+        <ol>
+          <li>Oficina elige cada tarjeta. Mirá el <b>Rastro</b> a escala de calle y de barrio, antes y después de actualizar. Al cambiar de tarjeta debe irse el anterior.</li>
+          <li>Los círculos de borde blanco son puntos medidos; la línea punteada es el plan. Anotá si se leen juntos y si los puntos coinciden, parecen corridos o faltan pruebas.</li>
+        </ol>
+        <p class="warn">No inventes distancias ni dibujes lo que falta. Si no viste puntos sobre el plan o tramos sin puntos, dejá ese control pendiente. En Yerba Buena no compares con el plan de San Miguel de Tucumán.</p>
+      </section>
+      <section data-key="consumo" data-phase="45–60 min">
+        <h1>Volvé a P0</h1>
+        <p>Oficina anota continuidad, cortes y minutos estacionados. Si llegan antes, esperá con la app visible. Mantené el Recorrido abierto.</p>
+        <p><b>Al minuto 60, estacionados</b>, leé los mismos contadores por celular antes de cambiar permisos, cortar red o cargar.</p>
+        <div class="note">Batería: % inicial − % final = puntos gastados.<br>Datos: MB finales − MB iniciales.</div>
+        <p>Si no se pudo leer a tiempo, hubo pausas, carga, Wi-Fi, otras apps, cambio de brillo o calor, anotá duración e interferencias. Repetí la hora limpia sin arriesgarte.</p>
+        <button class="help" data-tip="Si el contador suma todo el teléfono o el navegador, anotá ese total aparte como «no atribuible a la app». No informes cero.">¿Qué contador usaste?</button>
+      </section>
+      <section data-key="pausas" data-phase="60–80 min">
+        <h1>Dos pausas por celular</h1>
+        <p>En P0, probá cada celular, incluido C. Dejá otro equipo conectado como referencia. Empezá cada caso con permiso, señal, red y <b>Celular · en vivo</b>. No fuerces el cierre.</p>
+        <ol>
+          <li>Abrí otra app <b>2 min</b> con la pantalla encendida. Volvé sin reiniciar el Recorrido. Esperá a que se recupere.</li>
+          <li>Con la app visible, bloqueá la pantalla <b>2 min</b>. Desbloqueá y volvé. Después cambiá de equipo.</li>
+        </ol>
+        <p class="note">En cada pausa deberían dejar de tomarse puntos. Oficina anota el mayor tiempo desde el último punto. «Hace 120 s» todavía no es gris. Si vuelve antes de pasar ese límite, repetí aparte con una pausa más larga.</p>
+      </section>
+      <section data-key="retorno">
+        <h1>Medí la vuelta</h1>
+        <p>En cada regreso a la app o a la red, medí en segundos dos demoras distintas:</p>
+        <ol>
+          <li>Hasta el primer punto <b>nuevo</b> en el celular. Uno atrasado conserva la hora original.</li>
+          <li>Hasta verlo en <b>Oficina</b>. Anotá si volvió solo, hubo recarga, permiso nuevo, puntos repetidos o intervención.</li>
+        </ol>
+        <p class="note">Si la pantalla no permite distinguir algo, poné «no observable». Si no vuelve, registrá la falla primero. Revisá permiso y conexión antes de reabrir.</p>
+      </section>
+      <section data-key="red" data-phase="80–105 min">
+        <h1>Segunda vuelta y corte de red</h1>
+        <ol>
+          <li>Repetí los tres giros <b>con red</b> para comparar escalas. En otro tramo usá dos estacionamientos seguros para cortar y volver a conectar.</li>
+          <li>Un celular por vez, otro conectado: <b>modo avión 3 min</b>, sin Wi-Fi. Confirmá que no haya conexión. Mantené la app visible, permiso y señal GPS. Si también perdés GPS, repetí.</li>
+          <li>Al reconectar, dejala visible. Oficina compara el Rastro durante varias actualizaciones: ¿aparecen puntos del corte con su hora original y luego nuevos, sin repetirse?</li>
+        </ol>
+        <p class="warn">Si no podés hacer ambos cambios estacionado y a tiempo, hacé todo detenido. Dejá pendiente comprobar si aparecen puntos del trayecto en movimiento.</p>
+      </section>
+      <section data-key="senal">
+        <h1>Si falta señal</h1>
+        <p><b>Solo si se pierde GPS con permiso y red:</b> buscá «Sin señal de GPS: no se puede obtener tu ubicación». Comprobá si vuelve al recuperar señal. No lo provoques manejando ni quitando permiso. Si no pasó, queda pendiente.</p>
+        <p><b>¿Fallan todos o ves «Sin actualizar» o «Error de conexión»?</b> Pausá la serie. Oficina revisa su propia red, la de los celulares y ambos accesos con Operación. Un marcador quieto no confirma que lleguen datos.</p>
+        <p class="warn">Si no recuperan la vista del mapa, vuelvan por el trayecto seguro y cierren como prueba incompleta.</p>
+      </section>
+      <section data-key="marcas" data-phase="105–120 min">
+        <h1>Una subida y una entrega</h1>
+        <p>En P0, por celular, con red y seguimiento activo. Usá un Pasajero ficticio. Esperá confirmación y actualización entre acciones.</p>
+        <ol>
+          <li>Oficina: <b>Buscar Pasajero</b> → elegí uno planificado. Verificá «Lo busca el Recorrido #…» y la parada prevista.</li>
+          <li>Celular: tocá <b>Subió</b>. Oficina ve «A bordo del Recorrido #…», la unidad correcta y uno más en <b>Pasajeros a bordo</b>.</li>
+          <li>En la bajada del mismo Traslado, tocá <b>Entregado at …</b>. Oficina confirma «Entregado» y que baje el contador.</li>
+        </ol>
+        <p class="note">Buscá «Confirmed by server». «Saved on phone» no alcanza: esperá o usá <b>Send now</b>. Si se rechaza, anotalo y avisá. No repitas pulsaciones.</p>
+      </section>
+      <section data-key="permiso">
+        <h1>Repetí sin permiso</h1>
+        <ol>
+          <li>Con red, denegá la ubicación a la app en ajustes y volvé. Esperá «Activá la ubicación para que la Oficina vea tu recorrido». No deberían tomarse puntos nuevos.</li>
+          <li>Probá <b>Subió</b> y <b>Entregado at …</b> con otro Traslado. Ambas Marcas deben funcionar. Repetí el control en Oficina. Restituí el permiso y verificá que vuelva el seguimiento con la app visible.</li>
+          <li>Resolvé los otros dos: <b>Ausente</b> si no subió, <b>Entregado</b> si está a bordo. No debe quedar nadie pendiente ni a bordo.</li>
+        </ol>
+        <p class="note">Una Marca puede mover el marcador, pero no cuenta como punto del Rastro. El mapa no sigue celulares de Pasajeros.</p>
+      </section>
+      <section data-key="cierre" data-phase="Cierre">
+        <h1>Cerrá cada Recorrido</h1>
+        <p>Estacionados y con red, Oficina termina de anotar. Verificá que todo se haya enviado. Si se retiró el consentimiento, no reanudes el GPS: avisá a Operación.</p>
+        <ol>
+          <li><b>Close Recorrido</b> → «Recorrido closed.». Si lo rechaza, Oficina recibe un aviso. Resolvé los Traslados indicados y reintentá.</li>
+          <li>Oficina confirma <b>Cerrado</b> y que no haya capturas posteriores. Distinguí las que se tomaron antes.</li>
+          <li>En cada celular, <b>Cerrar sesión</b> → <b>Driver sign-in</b>. Desinstalá la app y restituí los ajustes. Oficina: <b>Users → Sign out</b>.</li>
+        </ol>
+        <p class="warn">Cerrar sesión elimina puntos pendientes. Si no podés salir, recuperá red, revisá Marcas y avisá a Operación. No des el equipo por limpio.</p>
+      </section>
+      <section data-key="borrado">
+        <h1>Confirmá el borrado</h1>
+        <p>Incluso si cortaron antes. Solo quien está autorizado puede borrar los datos. Debe seguir los pasos de Operación.</p>
+        <ul>
+          <li>Antes de confirmar, verifica que sea la misma prueba y que no afecte a otros datos. Si hay dudas, frena y pide ayuda. Nunca borra a mano.</li>
+          <li>Comprueba que se cerraron los accesos y servicios y que no quedó nada guardado: ni la base de datos ni archivos de la prueba. Apagar no borra.</li>
+          <li>Conservá solo el resumen anónimo. Descartá las hojas de forma segura.</li>
+        </ul>
+        <p class="warn">¿Falta algo o no podés comprobarlo? Registrá <b>borrado pendiente</b>, limitá el acceso y avisá de inmediato a quien prepara la prueba. No demores el borrado para terminar mediciones.</p>
+      </section>
+      <section data-key="informe">
+        <h1>¿Qué falta repetir?</h1>
+        <p>La vuelta en Yerba Buena no reemplaza la prueba formal en San Miguel de Tucumán. Anotá la versión, cuántos aceptaron, cuánto duró y si hubo cortes.</p>
+        <p>Por celular, compará lo esperado con lo que viste. Incluí ajustes, intervenciones, pendientes, cierre y borrado.</p>
+        <p class="note">Solo resultados técnicos anónimos. Sin horas reales, recorridos reales, accesos, datos personales ni adjuntos.</p>
+        <p><b>Incompleta</b> si falta una plataforma, un caso obligatorio, evidencia o limpieza verificada. Si hubo fallas, informá cada una por separado o anotá qué decidieron. No inventes límites para aprobar.</p>
+        <button class="help" data-tip="Aparte y solo con datos simulados: repetí pausas con cada falla y una Marca; verificá que al cerrar Recorrido o sesión no retome. Probá quitar posición y unidad, restituirlas y cortar la conexión de Oficina. Sin simulación, dejalo pendiente.">Controles aparte</button>
+      </section>
+      <nav aria-label="Recorrer guía"><a id="prev"></a><a id="next" class="primary"></a></nav>
+    </div>
+  </article>
+</main>
+<dialog id="glossary" aria-labelledby="glossary-title">
+  <span class="kicker" id="glossaryRole"></span>
+  <h2 id="glossary-title" tabindex="-1" autofocus>Glosario de la salida</h2>
+  <div class="sequence" aria-label="Orden de referencia" role="group">
+    <b>P0</b><i>E1</i><b>P1</b><i>E2</i><i>E3</i><b>P2</b><b>P0</b>
+  </div>
+  <dl>
+    <dt>Paradas</dt><dd><b>P0</b> es la base de salida y regreso. <b>P1</b> es la primera pausa y <b>P2</b> la segunda. Mirá el mapa una vez que estacionen. Confirmá que sea legal y seguro estacionar en las tres.</dd>
+    <dt>Giros</dt><dd><b>E1, E2 y E3</b> son las primeras tres esquinas donde doblan. Observalas en orden, sin parar en la esquina ni tocar el celular.</dd>
+    <dt>Celulares</dt><dd><b>A</b> Android · <b>B</b> iPhone · <b>C</b> opcional.</dd>
+    <dt>Vueltas</dt><dd>Elegí la <b>A</b> corta o la <b>B</b> larga. Cualquier celular sirve para ambas.</dd>
+    <dt>Recorrido</dt><dd>El viaje asignado en la app a cada equipo.</dd>
+    <dt>Rastro</dt><dd>Los puntos que tomó el GPS, no la línea del plan.</dd>
+    <dt>Marca</dt><dd>Un aviso de subida, entrega o ausencia.</dd>
+  </dl>
+  <div class="row">
+    <button id="glossaryAccess" aria-haspopup="dialog">Accesos</button>
+    <button id="start" class="primary">Empezar</button>
+  </div>
+</dialog>
+<dialog id="access" aria-labelledby="access-title">
+  <div class="row">
+    <h2 id="access-title">Accesos <span id="accessRole"></span></h2>
+    <button id="backToStep" autofocus>Volver</button>
+  </div>
+  <div id="roleLinks" class="shortcuts" role="navigation" aria-label="Pasos de tu rol"></div>
+  <label for="field" id="fieldLabel"></label>
+  <small id="fieldHelp">Pedile a quien prepara la prueba la dirección de hoy para tu rol. Pegá solo la dirección de confianza, sin contraseñas. Se olvida al cerrar la guía.</small>
+  <input id="field" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"
+         placeholder="https://…" aria-describedby="fieldHelp fieldError">
+  <small id="fieldError" role="status"></small>
+  <a id="openApp" hidden class="primary" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a>
+  <h3>Enlaces públicos</h3>
+  <div class="shortcuts">
+    <a href="https://www.openstreetmap.org/way/556854053" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Plaza APUNT · mapa</a>
+    <a id="report" hidden href="https://github.com/GagaismoTuc/traslado-programado-sys/issues/142" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Informe anónimo · #142</a>
+  </div>
+  <p class="warn">Abrí enlaces solo antes de salir o con el vehículo estacionado. Usá otro equipo si el celular está en prueba. No compartas ubicaciones ni accesos.</p>
+</dialog>
+<dialog id="stop" aria-labelledby="stop-title">
+  <h2 id="stop-title">Interrumpí la prueba</h2>
+  <p>Decí «cortamos». No sigas registrando para terminar una medición.</p>
+  <ol>
+    <li>El conductor busca dónde estacionar con seguridad. El acompañante oculta la app y, si hace falta, retira el permiso de ubicación.</li>
+    <li>Avisá a Oficina y a quien prepara la prueba. Pasen al cierre aunque queden casos sin probar.</li>
+  </ol>
+  <nav aria-label="Interrupción"><button autofocus>Volver</button><a id="end" class="primary">Ir al cierre →</a></nav>
+</dialog>
+<dialog id="flow" aria-label="Cómo llega un punto al mapa">
+  <div class="row"><small>Elegí un bloque para ver qué hace.</small><button autofocus>Cerrar</button></div>
+</dialog>
+<noscript>Para recorrer esta guía, abrí el archivo en un navegador con JavaScript habilitado.</noscript>
+<!-- Visor local de gentle-diagram. Se monta solo mientras el diálogo está abierto. -->
+<textarea id="viewer" hidden>&lt;!doctype html>&lt;!-- Lucide icons 0.545.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2025.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+&lt;html lang="es-AR">&lt;head>&lt;meta charset="utf-8">&lt;meta name="viewport" content="width=device-width,initial-scale=1">
+&lt;title>Del celular a Oficina — Arquitectura&lt;/title>
+&lt;style>
+:root{color-scheme:dark;--bg:#060407;--well:#0b070b;--surface:#1c141a;--over:#2a1e26;--pop:#160f15;--fg:#f6eff3;--muted:#a78e9b;--dim:#947d89;--border:#563040;--line:#38212d;--accent:#f095c8;--blue:#a9c7ee;--teal:#a9eee5;--purple:#d1a9ee;--gold:#e0c27a;--gray:var(--muted);--green:#b4e7c7;--red:#ff718f;--pink:var(--accent);--yellow:#f2b86d;--sync:color-mix(in srgb,var(--muted) 85%,transparent);--async:var(--yellow);--data:var(--blue);--dependency:var(--dim)}
+:root.light{color-scheme:light;--bg:#f7f6f3;--well:#efeeeb;--surface:#fff;--over:#f6f6f6;--pop:#fff;--fg:#1f1f1f;--muted:#5f5f63;--dim:#717175;--border:#cbc7c1;--line:#d6d3cc;--accent:#3f6a9a;--blue:#3f6a9a;--green:#34724a;--red:#b3413c;--teal:#20776b;--purple:#7946a3;--gold:#866120;--yellow:#9a6b12}
+*{box-sizing:border-box}body{position:fixed;inset:0;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column}svg{display:block;flex:none}button{font:inherit;color:inherit;background:none;cursor:pointer;border:0;padding:0;display:flex;justify-content:center;align-items:center;gap:6px;border-radius:6px}button:hover{background:var(--over);color:var(--fg)}button:focus-visible{outline:2px solid var(--accent)}button:active{opacity:.8}
+header,nav,section{display:flex;gap:4px;align-items:center}header{padding:9px 14px;background:var(--pop);border-bottom:1px solid var(--line);color:var(--muted)}header b{font-size:14px;color:var(--fg);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0 7px;font-weight:600}header small{white-space:nowrap;font-size:12px}header button,nav button{min-width:31px;height:30px;padding:0 6px;flex:none}header button span,nav span{font-size:12px}header>svg{color:var(--accent)}.space{flex:1}#board{flex:1;overflow:hidden;position:relative;background-color:var(--well);touch-action:none;cursor:grab;user-select:none;background-image:radial-gradient(circle,var(--border) var(--dot),transparent calc(var(--dot) + .35px))}#board:active{cursor:grabbing}
+#world{position:absolute;transform-origin:0 0;left:0;top:0}#wires{position:absolute;overflow:visible;left:0;top:0}.group,.node,.tag,.label{position:absolute;--soft:color-mix(in srgb,var(--tone) 14%,var(--surface))}
+.group{background:color-mix(in srgb,var(--tone) 7%,transparent);border:1px solid color-mix(in srgb,var(--tone) 42%,transparent);border-radius:16px;pointer-events:none}
+.tag{font-size:9.5px;font-weight:600;line-height:12px;white-space:nowrap;height:18px;padding:0 6px;border-radius:5px;text-transform:uppercase;background:color-mix(in srgb,var(--tone) 16%,transparent);border:1px solid color-mix(in srgb,var(--tone) 40%,transparent);color:var(--tone)}
+.node{width:208px;height:88px;display:flex;align-items:stretch;justify-content:start;flex-direction:column;text-align:left;gap:4px;border-radius:12px;padding:7px 11px;background:var(--soft);border:1px solid color-mix(in srgb,var(--tone) 55%,transparent);box-shadow:0 3px 10px #00000047;animation:appear .3s cubic-bezier(.333,1,.667,1)}
+.node.external,.node.note{box-shadow:none}.node.note .desc{font-style:italic}.node:hover{background:color-mix(in srgb,var(--tone) 14%,var(--over))}.node.picked{border-color:var(--accent)}.node.picked:after{position:absolute;inset:-5px;content:'';border:2px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:16px;animation:appear .18s ease-out}
+.node section{gap:8px;min-height:26px}.badge{width:26px;height:26px;display:grid;place-items:center;background:var(--tone);color:var(--pop);border-radius:8px;flex:none}.node b,.node code{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.node b{font-weight:600;line-height:16px}.desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11px;line-height:13px;color:var(--muted)}.node code{margin-top:auto;font:9.5px/12px Consolas,monospace;color:var(--dim)}
+.label{transform:translate(-50%,-50%);width:max-content;max-width:238px;background:var(--well);padding:1.5px 6px;line-height:13px;display:block;font-size:10.5px;border:1px solid var(--line);border-radius:6px;text-align:center;color:var(--fg)}.label small{display:block;color:var(--muted);font:9px/12px Consolas,monospace}.label.active,.label:hover{color:var(--accent);border-color:var(--accent)}.tiny .label,.tiny .desc,.tiny code,.compact .label small{display:none}.tiny .node{justify-content:center}.tiny .node b{font-size:15px}
+.wire{color:var(--tone);stroke:currentColor;stroke-width:1.5;fill:none}.wire.hot,.wire:hover{color:var(--accent)}.hit{stroke:transparent;stroke-width:14;cursor:pointer}.wire path:not(.hit){pointer-events:none}.async .route{stroke-dasharray:6 4;animation:messages 416.666667ms linear infinite}.data .route{stroke-width:2.25;stroke-dasharray:10 5;animation:records 625ms linear infinite}.dependency .route{stroke-dasharray:2 4}
+@keyframes messages{to{stroke-dashoffset:-10}}@keyframes records{to{stroke-dashoffset:-15}}@keyframes appear{from{opacity:0;transform:scale(.92)}}
+.paused .route{animation-play-state:paused}.paused .node,.paused aside,.paused .node.picked:after{animation:none}
+nav,aside,#mini,#notice{background:var(--pop);border:1px solid var(--line);position:fixed;box-shadow:0 6px 26px #0003;border-radius:11px}
+nav{bottom:14px;left:14px;padding:4px;gap:1px;color:var(--muted)}#level{font:12px Consolas,monospace;min-width:47px}nav i{height:17px;width:1px;background:var(--line);margin:0 4px}#mini{bottom:14px;right:14px;cursor:crosshair;touch-action:none;width:168px;height:108px;overflow:hidden}#notice{bottom:68px;left:14px;padding:10px 14px;pointer-events:none}aside{right:14px;top:64px;width:310px;max-height:calc(100dvh - 202px);overflow:auto;padding:15px;animation:appear .18s ease-out;transform-origin:right top}aside h2{font-size:15px;margin:3px 24px 12px 0}aside p{line-height:1.55;margin:10px 0;color:var(--fg)}aside h3{font-size:11px;text-transform:uppercase;color:var(--muted);margin:18px 0 6px}aside small,aside code{color:var(--muted);overflow-wrap:anywhere}#close{float:right;width:26px;height:26px}aside button:not(#close){justify-content:flex-start;width:100%;text-align:left;padding:7px;gap:8px}aside button span{flex:1}aside button small{display:block;margin-top:2px}aside button svg{color:var(--tone,var(--accent))}[hidden]{display:none!important}
+@media(max-width:760px){header{padding:7px 8px;gap:1px}header b{font-size:12px}header small,header button span,header>svg{display:none}nav{left:8px;bottom:8px}#mini{width:110px;height:70px;bottom:58px;right:8px}aside{top:auto;bottom:57px;left:8px;right:8px;width:auto;max-height:37dvh;transform-origin:center bottom}aside:not([hidden])~#mini{display:none}}@media(max-width:490px){nav #index span,#copy{display:none}nav button{min-width:34px}header b{margin:0 3px}}
+&lt;/style>&lt;/head>&lt;body>
+&lt;header>&lt;b>Del celular a Oficina&lt;/b>&lt;small>3 componentes · 2 conexiones&lt;/small>&lt;div class="space">&lt;/div>&lt;button id="play">&lt;/button>&lt;button id="theme" title="Cambiar tema" aria-label="Cambiar tema">&lt;/button>&lt;button id="copy" title="Copiar enlace" aria-label="Copiar enlace">&lt;/button>&lt;button id="expand" title="Pantalla completa" aria-label="Pantalla completa">&lt;/button>&lt;/header>
+&lt;main id="board" aria-label="Arquitectura interactiva. Arrastrá para recorrer el mapa o usá las flechas.">&lt;div id="world">&lt;/div>&lt;/main>
+&lt;nav aria-label="Vista">&lt;button id="minus" aria-label="Alejar" title="Alejar">&lt;/button>&lt;button id="level" title="Escala 100%">&lt;/button>&lt;button id="plus" title="Acercar" aria-label="Acercar">&lt;/button>&lt;button id="fit" title="Ver todo (0)" aria-label="Ver todo">&lt;/button>&lt;i>&lt;/i>&lt;button id="index" aria-label="Índice" title="Índice">&lt;/button>&lt;/nav>
+&lt;aside hidden>&lt;button id="close" aria-label="Cerrar">&lt;/button>&lt;div id="detail">&lt;/div>&lt;/aside>
+&lt;svg id="mini" viewBox="0 0 168 108" aria-label="Minimapa">&lt;/svg>&lt;div hidden id="notice" role="status">&lt;/div>
+&lt;script>
+'use strict';
+const {mapData,geometry,icons}={"mapData":{"title":"Del celular a Oficina","direction":"TB","groups":[],"nodes":[{"id":"celular","label":"Celular","kind":"client","icon":"smartphone","color":"blue","description":"Con la app visible, toma puntos del recorrido. Si se corta la red, los guarda para enviarlos después.","tech":""},{"id":"servidor","label":"Servidor","kind":"service","icon":"server","color":"teal","description":"Guarda los puntos con la hora en que se tomaron. Una Marca se guarda por separado.","tech":""},{"id":"oficina","label":"Oficina","kind":"client","icon":"monitor","color":"purple","description":"Consulta el mapa y el Rastro elegido. Ver un punto no significa que esté al día.","tech":""}],"edges":[{"from":"celular","to":"servidor","label":"Envía puntos","style":"async"},{"from":"servidor","to":"oficina","label":"Responde al mapa","style":"data"}]},"geometry":[[0,0,208,508],[0,0,208,88],[0,210,208,88],[0,420,208,88],[104,149,104,88,104,128.67,104,169.33,104,210],[104,359,104,298,104,338.67,104,379.33,104,420]],"icons":{"workflow":"\u003crect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\" />\n  \u003cpath d=\"M7 11v4a2 2 0 0 0 2 2h4\" />\n  \u003crect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\" />","smartphone":"\u003crect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" />\n  \u003cpath d=\"M12 18h.01\" />","server":"\u003crect width=\"20\" height=\"8\" x=\"2\" y=\"2\" rx=\"2\" ry=\"2\" />\n  \u003crect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\" ry=\"2\" />\n  \u003cline x1=\"6\" x2=\"6.01\" y1=\"6\" y2=\"6\" />\n  \u003cline x1=\"6\" x2=\"6.01\" y1=\"18\" y2=\"18\" />","monitor":"\u003crect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" />\n  \u003cline x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" />\n  \u003cline x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />"}};
+const $=id=>document.getElementById(id),board=$('board'),world=$('world'),side=document.querySelector('aside'),mini=$('mini');
+const {nodes,edges,groups}=mapData,[bounds,...boxes]=geometry,rects=boxes.slice(0,nodes.length),areas=boxes.slice(nodes.length,nodes.length+groups.length),routes=boxes.slice(nodes.length+groups.length);
+const kinds={data:'Flujo de datos',async:'Asíncrona',dependency:'Dependencia',sync:'Llamada síncrona'},icon=(name,size=16)=>'&lt;svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||'&lt;path d="'+name+'"/>')+'&lt;/svg>';
+const tools={minus:'M5 12H19',plus:'M5 12H19M12 5V19',fit:'M3 9V5Q3 3 5 3H9M15 3H19Q21 3 21 5V9M21 15V19Q21 21 19 21H15M9 21H5Q3 21 3 19V15M7 7H17V17H7Z',index:'M4 6h.1M4 12h.1M4 18h.1M9 6H21M9 12H21M9 18H21',close:'M6 6L18 18M6 18L18 6',theme:'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M16 12a4 4 0 1 0-8 0a4 4 0 1 0 8 0',copy:'M10 9H19Q21 9 21 11V19Q21 21 19 21H11Q9 21 9 19V11Q9 9 10 9M15 5V4Q15 3 13 3H5Q3 3 3 5V14Q3 15 5 15',expand:'M9 3H3V9M15 3H21V9M21 15V21H15M9 21H3V15'};
+for(const id in tools)$(id).innerHTML=icon(tools[id])+(id==='index'?'&lt;span>Índice&lt;/span>':id==='fit'?'&lt;span>Ver todo&lt;/span>':'');
+document.querySelector('header').insertAdjacentHTML('afterbegin',icon('workflow',18));
+const tone=t=>'--tone:var(--'+t+');',xy=(x,y)=>'left:'+x+'px;top:'+y+'px;',byId=id=>nodes.find(n=>n.id===id);
+const parts=[],tags=[],paths=[],labels=[];
+const [bx,by,bw,bh]=bounds,mk=Math.min(150/bw,90/bh),mx=(168-bw*mk)/2-bx*mk,my=(108-bh*mk)/2-by*mk;
+const miniRect=([x,y,w,h],color,opacity)=>'&lt;rect x="'+(mx+x*mk)+'" y="'+(my+y*mk)+'" width="'+w*mk+'" height="'+h*mk+'" fill="var(--'+color+')" opacity="'+opacity+'" rx="1"/>';
+const overview=[];
+groups.forEach((g,i)=>{
+ const [x,y,w,h]=areas[i];parts.push('&lt;div class="group" style="'+tone(g.color)+xy(x,y)+'width:'+w+'px;height:'+h+'px">&lt;/div>');
+ tags.push('&lt;button class="tag" data-group="'+i+'" style="'+tone(g.color)+xy(x+10,y+10)+'">'+g.label+'&lt;/button>');
+ overview.push(miniRect(areas[i],g.color,.09));
+});
+edges.forEach((e,i)=>{
+ const [x,y,a,b,...cs]=routes[i],tx=cs.at(-2),ty=cs.at(-1);
+ const d='M'+a+' '+b+' C'+cs.join(' '),rot=Math.atan2(ty-cs.at(-3),tx-cs.at(-4))*180/Math.PI;
+ paths.push('&lt;g data-edge="'+i+'" class="wire '+e.style+'" style="'+tone(e.color||e.style)+'">&lt;path class="route" d="'+d+'"/>&lt;path class="hit" d="'+d+'"/>&lt;path transform="translate('+tx+' '+ty+') rotate('+rot+')" d="M-8 -4.5L0 0L-8 4.5" stroke-linejoin="round" stroke-linecap="round"/>&lt;/g>');
+ labels.push('&lt;button class="label" data-edge="'+i+'" style="'+xy(x,y)+'">'+e.label+(e.style==='sync'?'':'&lt;small>'+kinds[e.style]+'&lt;/small>')+'&lt;/button>');
+});
+parts.push('&lt;svg id="wires" width="1" height="1">'+paths.join('')+'&lt;/svg>',...tags,...labels);
+nodes.forEach((n,i)=>{
+ const [x,y]=rects[i];parts.push('&lt;button class="node '+n.kind+'" data-node="'+n.id+'" style="'+tone(n.color)+xy(x,y)+'" aria-label="'+n.label+'">&lt;section>&lt;span class="badge">'+icon(n.icon,15)+'&lt;/span>&lt;b>'+n.label+'&lt;/b>&lt;/section>&lt;span class="desc">'+n.description+'&lt;/span>&lt;code>'+n.kind.toUpperCase()+(n.tech?' · '+n.tech:'')+'&lt;/code>&lt;/button>');
+ overview.push(miniRect(rects[i],n.color,.85));
+});
+world.innerHTML=parts.join('');
+mini.innerHTML=overview.join('')+'&lt;rect id="lens" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-opacity=".75" stroke-width="1.2" rx="2"/>';
+const cards=[...document.querySelectorAll('.node')],lines=[...document.querySelectorAll('.wire')],pills=[...document.querySelectorAll('.label')];
+function avoidTagCollisions(){
+ const obstacles=[...cards,...world.querySelectorAll('.tag')];
+ const intersects=(a,b)=>a.left&lt;b.right&amp;&amp;a.right>b.left&amp;&amp;a.top&lt;b.bottom&amp;&amp;a.bottom>b.top;
+ for(const pill of pills){
+  const y=parseFloat(pill.style.top);
+  for(const d of [0,-12,12,-24,24,-36,36,0]){
+   pill.style.top=(y+d)+'px';
+   const box=pill.getBoundingClientRect();
+   if(!obstacles.some(other=>intersects(box,other.getBoundingClientRect())))break;
+  }
+  obstacles.push(pill);
+ }
+}
+avoidTagCollisions();
+let paused=matchMedia('(prefers-reduced-motion: reduce)').matches,cam=[0,0,1],frame=0,choice=null;
+function motion(){
+ document.body.classList.toggle('paused',paused);
+ const btn=$('play');btn.title=paused?'Activar animaciones':'Pausar animaciones';btn.ariaLabel=btn.title;
+ btn.innerHTML=icon(paused?'M6 4V20L20 12Z':'M8 5V19M16 5V19')+'&lt;span>'+ (paused?'Animar':'Pausar')+'&lt;/span>';
+}
+motion();$('play').onclick=()=>{paused=!paused;motion()};
+function paint(view){
+ cam=view;const [x,y,z]=view;
+ world.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+ world.classList.toggle('tiny',z&lt;.35);world.classList.toggle('compact',z&lt;.5);
+ let g=z*20;while(g&lt;10)g*=2;
+ board.style.setProperty('--dot',Math.max(.5,Math.min(.8,z*.8))+'px');
+ board.style.backgroundSize=g+'px '+g+'px';board.style.backgroundPosition=(x-g/2)+'px '+(y-g/2)+'px';
+ $('level').textContent=Math.round(100*z)+'%';
+ const lens=$('lens');
+ for(const [k,v]of Object.entries({x:mx-x*mk/z,y:my-y*mk/z,width:board.clientWidth*mk/z,height:board.clientHeight*mk/z}))lens.setAttribute(k,v);
+}
+function move(target,smooth=true){
+ cancelAnimationFrame(frame);
+ if(!smooth||paused){paint(target);return}
+ const from=cam,start=performance.now();
+ function tick(t){const f=Math.min(1,Math.max(0,(t-start)/260)),p=1-(1-f)**3;paint(from.map((v,i)=>v+(target[i]-v)*p));if(f&lt;1)frame=requestAnimationFrame(tick)}
+ frame=requestAnimationFrame(tick);
+}
+const W=()=>board.clientWidth,H=()=>board.clientHeight;
+function center(x,y,z,smooth=true){
+ const w=W()-(!side.hidden&amp;&amp;W()>760?330:0),h=H()-(!side.hidden&amp;&amp;W()&lt;=760?side.offsetHeight+60:0);
+ move([w/2-x*z,h/2-y*z,z],smooth);
+}
+function fit(r=bounds,smooth=true){
+ const [x,y,w,h]=r,z=Math.min((W()-40)/w,(H()-98)/h,1.55);
+ center(x+w/2,y+h/2,Math.max(.001,z),smooth);
+}
+function zoom(z,a=W()/2,b=H()/2,smooth=true){
+ const [x,y,s]=cam,k=Math.min(2.5,Math.max(Math.min(.2,(W()-40)/bw,(H()-98)/bh),z));move([a-(a-x)*k/s,b-(b-y)*k/s,k],smooth);
+}
+function land(smooth=false){
+ const focus=nodes.findIndex(n=>n.id===mapData.focus);
+ if(focus===-1)return fit(bounds,smooth);
+ const [x,y,w,h]=rects[focus];
+ center(x+w/2,y+h/2,Math.min(1.1,(W()-28)/w),smooth);
+}
+function clearSelection(){
+ side.hidden=true;choice=null;cards.forEach(c=>c.classList.remove('picked'));lines.forEach(c=>c.classList.remove('hot'));pills.forEach(c=>c.classList.remove('active'));
+}
+function detail(s){$('detail').innerHTML=s;side.scrollTop=0;side.hidden=false}
+function jump(id,caption=''){
+ const n=byId(id);return '&lt;button data-jump="'+id+'" style="'+tone(n.color)+'">'+icon(n.icon)+'&lt;span>'+n.label+(caption?'&lt;small>'+caption+'&lt;/small>':'')+'&lt;/span>&lt;/button>'
+}
+function select(id){
+ clearSelection();const i=nodes.findIndex(n=>n.id===id);if(i&lt;0)return;
+ choice=id;const n=nodes[i],[x,y,w,h]=rects[i];cards[i].classList.add('picked');
+ const links=edges.filter(e=>e.from===id||e.to===id);
+ detail('&lt;h2>'+n.label+'&lt;/h2>&lt;small>'+[groups.find(g=>g.id===n.group)?.label,n.tech].filter(Boolean).join(' · ')+'&lt;/small>&lt;p>'+n.description+'&lt;/p>&lt;h3>Conexiones · '+links.length+'&lt;/h3>'+links.map(e=>jump(e.from===id?e.to:e.from,(e.from===id?'→ ':'← ')+e.label)).join(''));
+ center(x+w/2,y+h/2,Math.max(1.25,cam[2]));
+}
+function edge(i){
+ clearSelection();const e=edges[i];lines[i].classList.add('hot');pills[i].classList.add('active');
+ detail('&lt;h2>'+e.label+'&lt;/h2>&lt;small>'+kinds[e.style]+'&lt;/small>&lt;h3>Origen&lt;/h3>'+jump(e.from)+'&lt;h3>Destino&lt;/h3>'+jump(e.to));
+ center(routes[i][0],routes[i][1],Math.max(1,cam[2]));
+}
+function index(){
+ clearSelection();detail('&lt;h2>Índice&lt;/h2>'+[...groups,{label:'Sin grupo'}].filter(g=>nodes.some(n=>n.group===g.id)).map(g=>'&lt;h3>'+g.label+'&lt;/h3>'+nodes.filter(n=>n.group===g.id).map(n=>jump(n.id)).join('')).join(''))
+}
+side.onclick=e=>{const j=e.target.closest('[data-jump]');if(j)select(j.dataset.jump)};
+$('index').onclick=index;$('close').onclick=clearSelection;$('plus').onclick=()=>zoom(cam[2]*1.25);$('minus').onclick=()=>zoom(cam[2]/1.25);$('level').onclick=()=>zoom(1);$('fit').onclick=()=>{clearSelection();fit()};
+$('theme').onclick=()=>document.documentElement.classList.toggle('light');
+function notice(s){$('notice').textContent=s;$('notice').hidden=false;setTimeout(()=>$('notice').hidden=true,2500)}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);notice('Enlace copiado')}catch{notice('Copiá la dirección del navegador')}};
+$('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Usá la pantalla completa del navegador')}};
+const pointers=new Map();let moved=false;
+function pointer(e){return [e.clientX,e.clientY-board.getBoundingClientRect().top]}
+function spread(){
+ const [[a,b],[c,d]]=[...pointers.values()];return [(a+c)/2,(b+d)/2,Math.max(1,Math.hypot(c-a,d-b))];
+}
+board.onpointerdown=e=>{
+ if(e.button!==0)return;
+ cancelAnimationFrame(frame);pointers.set(e.pointerId,pointer(e));moved=pointers.size>1;
+};
+board.onpointermove=e=>{
+ const last=pointers.get(e.pointerId);if(!last)return;
+ const [a,b]=pointer(e);
+ if(!moved&amp;&amp;Math.hypot(a-last[0],b-last[1])&lt;3)return;
+ moved=true;board.setPointerCapture(e.pointerId);
+ const old=pointers.size===2?spread():null;pointers.set(e.pointerId,[a,b]);
+ if(old){
+ const [x,y,d]=spread();zoom(cam[2]*d/old[2],old[0],old[1],false);move([cam[0]+x-old[0],cam[1]+y-old[1],cam[2]],false);
+ }else move([cam[0]+a-last[0],cam[1]+b-last[1],cam[2]],false)
+};
+window.addEventListener('pointerup',e=>pointers.delete(e.pointerId));window.addEventListener('pointercancel',e=>pointers.delete(e.pointerId));
+board.onclick=e=>{
+ if(moved&amp;&amp;e.detail)return;
+ const el=e.target.closest('[data-node],[data-edge],[data-group]');
+ if(!el)return clearSelection();
+ const {node:n,edge:i,group:g}=el.dataset;
+ if(n)select(n);else if(i!=null)edge(+i);else{clearSelection();fit(areas[+g])}
+};
+board.onwheel=e=>{e.preventDefault();const [x,y]=pointer(e);zoom(cam[2]*Math.exp(-e.deltaY*(e.ctrlKey ? .008 : .0015)),x,y,false)};
+function seek(e){
+ const b=mini.getBoundingClientRect();center(((e.clientX-b.left)*168/b.width-mx)/mk,((e.clientY-b.top)*108/b.height-my)/mk,cam[2],e.type==='pointerdown')
+}
+mini.onpointerdown=e=>{mini.setPointerCapture(e.pointerId);seek(e)};mini.onpointermove=e=>{if(mini.hasPointerCapture(e.pointerId))seek(e)};
+window.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const map={Escape:clearSelection,'+':$('plus').onclick,'=':$('plus').onclick,'-':$('minus').onclick,'0':$('fit').onclick,'1':$('level').onclick,Home:()=>{clearSelection();land(true)}};
+ if(Object.hasOwn(map,e.key)){map[e.key]();e.preventDefault()}
+ const dir={ArrowUp:[0,110],ArrowDown:[0,-110],ArrowLeft:[110,0],ArrowRight:[-110,0]}[e.key];
+ if(dir&amp;&amp;!side.contains(e.target)){move([cam[0]+dir[0],cam[1]+dir[1],cam[2]]);e.preventDefault()}
+});
+let prev=[W(),H()];
+window.addEventListener('resize',()=>{const [w,h]=prev;prev=[W(),H()];if(choice)select(choice);else if(cam[2]&lt;.5)fit(bounds,false);else move([cam[0]+(W()-w)/2,cam[1]+(H()-h)/2,cam[2]],false)});
+land();
+&lt;/script>&lt;/body>&lt;/html></textarea>
+<script>
+  const get = id => document.getElementById(id);
+  const roles = { oficina: 'Oficina', acompanante: 'Acompañante' };
+  const sections = [...document.querySelectorAll('article section')];
+  const link = (role, key) => '#' + role + (key === 'puesto' ? '' : '/' + key);
+  const glossary = get('glossary'), access = get('access');
+  const shortcuts = {
+    oficina: [['puesto', 'Preparar el mapa'], ['edad', 'Continuidad'], ['seguir', 'Seguir'], ['informe', 'Informe']],
+    acompanante: [['vuelta-a', 'Vuelta A'], ['vuelta-b', 'Vuelta B'], ['inicio-gps', 'Iniciar el GPS'], ['senal', 'Si falta señal']]
+  };
+  let currentRole;
+  function showGlossary(first) {
+    get('glossaryRole').textContent = roles[currentRole];
+    get('start').textContent = first ? 'Empezar' : 'Volver al paso';
+    glossary.showModal();
+    glossary.scrollTop = 0;
+  }
+  get('showGlossary').onclick = () => showGlossary(false);
+  get('start').onclick = () => glossary.close();
+
+  // No guardamos direcciones en la URL de la guía ni en el almacenamiento del navegador.
+  const origins = new Map();
+  const field = get('field'), openApp = get('openApp');
+  function clearField() {
+    field.value = '';
+    openApp.removeAttribute('href');
+    openApp.hidden = true;
+    get('fieldError').textContent = '';
+    field.removeAttribute('aria-invalid');
+  }
+  field.oninput = () => {
+    // Comprobá la entrada completa antes de construir el enlace, incluso si el puerto es 443.
+    const match = /^https:\/\/((?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com)\/?$/i.exec(field.value);
+    const origin = match ? 'https://' + match[1].toLowerCase() : '';
+    if (origin) {
+      origins.set(currentRole, origin);
+      openApp.href = origin + (currentRole === 'oficina' ? '/live' : '/');
+    } else {
+      origins.delete(currentRole);
+      openApp.removeAttribute('href');
+    }
+    openApp.hidden = !origin;
+    const invalid = !!field.value && !origin;
+    field.setAttribute('aria-invalid', String(invalid));
+    get('fieldError').textContent = invalid
+      ? 'Usá https:// seguido de un solo nombre y .trycloudflare.com, sin puerto, ruta ni datos extra.' : '';
+  };
+  access.onclose = clearField;
+  addEventListener('pagehide', () => {
+    origins.clear();
+    clearField();
+  });
+  function showAccess() {
+    const office = currentRole === 'oficina';
+    get('accessRole').textContent = roles[currentRole];
+    get('roleLinks').replaceChildren();
+    for (const [key, label] of shortcuts[currentRole]) {
+      const a = document.createElement('a');
+      a.href = link(currentRole, key);
+      a.textContent = label;
+      a.onclick = () => access.close();
+      get('roleLinks').append(a);
+    }
+    get('report').hidden = !office;
+    get('fieldLabel').textContent = office ? 'Dirección de Oficina' : 'Dirección de Chofer';
+    openApp.textContent = office ? 'Abrir Live map' : 'Abrir la app de Chofer';
+    field.value = origins.get(currentRole) || '';
+    field.oninput();
+    access.showModal();
+  }
+  get('showAccess').onclick = showAccess;
+  get('glossaryAccess').onclick = () => { glossary.close(); showAccess(); };
+  get('backToStep').onclick = () => access.close();
+
+  function showPage() {
+    hideHelp();
+    const [role, key] = location.hash.slice(1).split('/');
+    const home = !Object.hasOwn(roles, role);
+    if (glossary.open) glossary.close();
+    if (access.open) access.close();
+    const entering = !home && role !== currentRole && !key;
+    currentRole = home ? null : role;
+    get('showGlossary').hidden = home;
+    get('showAccess').hidden = home;
+    get('cover').hidden = !home;
+    document.querySelector('article').hidden = home;
+    get('end').href = link(home ? 'oficina' : role, 'cierre');
+    if (home) {
+      document.title = 'Prueba de campo · GPS';
+      get('cover').querySelector('h1').focus();
+      window.scrollTo(0, 0);
+      return;
+    }
+    const pages = sections.filter(s => !s.dataset.for || s.dataset.for === role);
+    const index = Math.max(0, pages.findIndex(s => s.dataset.key === key));
+    const page = pages[index];
+    for (const s of sections) s.hidden = s !== page;
+    get('role').textContent = roles[role];
+    get('number').textContent = 'Paso ' + (index + 1) + ' de ' + pages.length;
+    const bar = document.querySelector('progress');
+    bar.max = pages.length;
+    bar.value = index + 1;
+
+    const jump = get('jump');
+    jump.replaceChildren(new Option('Ir a un paso…', ''));
+    jump.options[0].disabled = true;
+    get('phases').replaceChildren();
+    let group, phase;
+    pages.forEach((s, i) => {
+      const url = link(role, s.dataset.key);
+      if (s.dataset.phase !== group?.label && s.dataset.phase) {
+        group = document.createElement('optgroup');
+        group.label = s.dataset.phase;
+        jump.append(group);
+        phase = document.createElement('a');
+        phase.href = url;
+        phase.textContent = group.label;
+        get('phases').append(phase);
+      }
+      group.append(new Option((i + 1) + '. ' + s.querySelector('h1').textContent, url));
+      if (s === page) {
+        phase.setAttribute('aria-current', 'step');
+        get('stage').textContent = group.label;
+      }
+    });
+    jump.selectedIndex = 0;
+    for (const [id, delta, label] of [['prev', -1, '← Atrás'], ['next', 1, 'Siguiente →']]) {
+      const target = pages[index + delta];
+      get(id).href = target ? link(role, target.dataset.key) : '#inicio';
+      get(id).textContent = target ? label : 'Inicio';
+    }
+    const title = page.querySelector('h1');
+    document.title = title.textContent + ' · ' + roles[role];
+    title.tabIndex = -1;
+    title.focus();
+    window.scrollTo(0, 0);
+    if (entering) showGlossary(true);
+  }
+  get('jump').onchange = event => {
+    location.hash = event.target.value;
+    event.target.selectedIndex = 0;
+  };
+  addEventListener('hashchange', showPage);
+
+  let help;
+  function hideHelp() {
+    if (help) help.hidden = true;
+    help = null;
+  }
+  document.querySelectorAll('.help').forEach((button, i) => {
+    const tip = document.createElement('span');
+    tip.id = 'tip-' + i;
+    tip.setAttribute('role', 'tooltip');
+    tip.textContent = button.dataset.tip;
+    tip.hidden = true;
+    button.setAttribute('aria-describedby', tip.id);
+    button.after(tip);
+    function show() {
+      hideHelp();
+      help = tip;
+      tip.hidden = false;
+      const box = button.getBoundingClientRect();
+      const x = Math.max(8, Math.min(box.left, innerWidth - tip.offsetWidth - 10));
+      tip.style.left = x + 'px';
+      tip.style.top = Math.max(4, box.bottom + tip.offsetHeight < innerHeight ? box.bottom : box.top - tip.offsetHeight) + 'px';
+    }
+    button.onpointerenter = e => { if (e.pointerType === 'mouse') show(); };
+    button.onpointerleave = e => { if (e.pointerType === 'mouse' && e.relatedTarget !== tip) hideHelp(); };
+    tip.onpointerleave = e => { if (e.pointerType === 'mouse' && e.relatedTarget !== button) hideHelp(); };
+    button.onfocus = () => { if (button.matches(':focus-visible')) show(); };
+    button.onclick = show;
+    button.onblur = hideHelp;
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape') hideHelp(); });
+  addEventListener('pointerdown', e => { if (!e.target.closest('.help,[role=tooltip]')) hideHelp(); });
+  addEventListener('scroll', hideHelp);
+  addEventListener('resize', hideHelp);
+
+  const flow = get('flow'), stopDialog = get('stop');
+  get('showStop').onclick = () => stopDialog.showModal();
+  get('end').onclick = () => stopDialog.close();
+  for (const dialog of [stopDialog, flow]) dialog.querySelector('button').onclick = () => dialog.close();
+  get('showFlow').onclick = () => {
+    flow.showModal();
+    const frame = document.createElement('iframe');
+    frame.title = 'Del celular a Oficina · diagrama interactivo';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.allowFullscreen = true;
+    // No hay enlace público. La descripción completa se lee al elegir un bloque.
+    const style = '<style>#copy,.node code,.node .desc,.label small{display:none}' +
+      '.node{justify-content:center}.node section{justify-content:center}.node b{font-size:16px}' +
+      '@media(max-width:760px){#mini{width:70px;height:45px;bottom:57px;right:5px}#board{margin-bottom:90px}}</style>';
+    frame.srcdoc = get('viewer').value.replace('</head>', style + '</head>');
+    flow.append(frame);
+  };
+  flow.onclose = () => flow.querySelector('iframe')?.remove();
+  showPage();
+</script>
+</body>
+</html>

@@ -15,6 +15,7 @@ import {
   updateMapRoutes,
   updateMapTrail,
 } from "./LiveMap";
+import { readFileSync } from "node:fs";
 import liveMapSource from "./LiveMap.tsx?raw";
 import secondFactorSource from "./SecondFactor.tsx?raw";
 
@@ -30,7 +31,10 @@ describe("Office live map and ETAs", () => {
     const markup = renderToStaticMarkup(<App />);
 
     // Header and navigation
-    expect(markup).toContain("Mapa en vivo / Live map");
+    expect(markup).toContain('<h1>Mapa en vivo <span lang="en">/ Live map</span></h1>');
+    expect(markup).toContain('aria-controls="office-navigation"');
+    expect(markup).toContain('id="office-navigation"');
+    expect(markup).toContain('aria-label="Office sections"');
     expect(markup).toContain('href="/live"');
     expect(markup).toContain("Live map");
 
@@ -48,7 +52,7 @@ describe("Office live map and ETAs", () => {
   it("also supports /map route", () => {
     vi.stubGlobal("window", { location: { pathname: "/map" } });
     const markup = renderToStaticMarkup(<App />);
-    expect(markup).toContain("Mapa en vivo / Live map");
+    expect(markup).toContain('<h1>Mapa en vivo <span lang="en">/ Live map</span></h1>');
     expect(markup).toContain('data-testid="live-panel"');
   });
 
@@ -233,10 +237,16 @@ describe("Office live map and ETAs", () => {
     expect(markup).toContain("AF123CD");
     expect(markup).toContain("Chofer Carlos");
     expect(markup).toContain('data-testid="route-boarded-42">2</span>');
-    expect(markup).toContain("Ana Gómez (Bajada) - Escuela Normal");
+    expect(markup).toContain('data-testid="route-card-42"');
+    expect(markup).toContain("Seleccionado: #42");
+    expect(markup).toContain('data-testid="route-next-stop-42">Escuela Normal</h3>');
+    expect(markup).toContain("<p>Ana Gómez (Bajada)</p>");
+    expect(markup).toContain("<summary>Paradas (2)</summary>");
+    expect(markup).toContain("Planificada: 08:45");
+    expect(markup).toContain("Estado: Pendiente");
     expect(markup).toContain('data-testid="route-eta-42"');
     expect(markup).toContain("08:38");
-    expect(markup).toContain("Última marca: subio a las 08:30");
+    expect(markup).toContain("Última marca: Subió a las 08:30");
   });
 
   it("Rule 2: Recorrido without Marcas displays planned times, not ETAs on the screen", () => {
@@ -298,7 +308,8 @@ describe("Office live map and ETAs", () => {
     // Rule 2 assertion: next stop shows planned time without labelling it as ETA
     expect(markup).toContain('data-testid="route-eta-10"');
     expect(markup).toContain("Hora planificada:");
-    expect(markup).not.toMatch(/<strong>ETA:<\/strong>\s*<span[^>]*>07:30/);
+    expect(markup).toContain('data-testid="route-eta-10">07:30</span>');
+    expect(markup).not.toContain("ETA:");
 
     // Route has no marcas, so no "Última marca" label is shown
     expect(markup).not.toContain("Última marca:");
@@ -377,7 +388,7 @@ describe("Office live map and ETAs", () => {
     const stop = { id: 1, position: 1, transferId: 1, targetTime: "08:00", delivered: null, kind: "pickup" as const, passengerId: 1, passengerName: "Synthetic", placeName: "Synthetic", latitude: 0, longitude: 0, plannedTime: "08:55", eta: null, status: "pending", completed: false };
     const route = { id: 1, status: "planned", driver: { id: 1, name: "Synthetic" }, vehicle: { id: 1, plate: "TEST" }, color: "#000", childrenOnBoard: 0, passengersOnBoard: [], lastMarca: null, currentPosition: null, stops: [stop], nextStop: { ...stop, eta: "08:55" }, geometry: [] as [number, number][] };
     const html = renderToStaticMarkup(<LiveMapPage initialData={{ date: "2026-10-23", timeZone: "America/Argentina/Tucuman", routes: [route] }} />);
-    expect(html).not.toMatch(/<strong>ETA:<\/strong>\s*<span[^>]*>08:55/);
+    expect(html).not.toContain("ETA:");
     expect(html).toContain("Hora planificada:");
     expect(html).toContain("08:55");
   });
@@ -807,9 +818,9 @@ describe("Office live map and ETAs", () => {
   });
 
   it("#158: the map legend distinguishes measurements from the plan", () => {
-    expect(renderPanel(issue135Route())).toContain(
-      "Rastro: puntos medidos por el celular. No se conoce el trayecto entre puntos. Plan: línea punteada.",
-    );
+    const markup = renderPanel(issue135Route());
+    expect(markup).toContain('<span class="live-dots"><b>Rastro:</b> puntos medidos por el celular. No se conoce el trayecto entre puntos.</span>');
+    expect(markup).toContain('<span class="live-dash"><b>Plan:</b> línea punteada.</span>');
   });
 
   it("Criterio 3: refetches the Rastro on every 15 s map refresh until the selection ends", async () => {
@@ -1062,10 +1073,13 @@ describe("Office live map and ETAs", () => {
 
   it("#140 Criterio 3: the panel and the map stack on a phone instead of a fixed two-column grid, with tappable buttons", () => {
     const markup = renderPanel(issue135Route());
-    expect(markup).not.toContain("grid-template-columns");
-    expect(markup).toContain('data-testid="live-layout" style="display:flex;flex-wrap:wrap');
-    expect(markup).toMatch(/data-testid="live-panel" style="flex:1 1 320px;min-width:0/);
-    expect(markup).toMatch(/data-testid="live-map-container" style="flex:2 1 480px;min-width:0/);
-    expect(markup).toMatch(/<button[^>]*data-testid="follow-route-7"[^>]*style="[^"]*min-height:44px/);
+    expect(markup).toContain('class="live-layout" data-testid="live-layout"');
+    expect(markup).toContain('class="live-panel" data-testid="live-panel"');
+    expect(markup.indexOf('data-testid="live-panel"')).toBeLessThan(markup.indexOf('data-testid="live-map-container"'));
+    expect(markup).toContain('data-testid="follow-route-7"');
+    const livePageStyles = readFileSync(new URL("./LiveMapPage.css", import.meta.url), "utf8");
+    expect(livePageStyles).toMatch(/\.live-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) 388px/);
+    expect(livePageStyles).toMatch(/@media \(max-width: 1020px\)[\s\S]*\.live-layout\s*\{[^}]*display: flex;[^}]*flex-direction: column/);
+    expect(livePageStyles).toMatch(/\.live-page button\s*\{[^}]*min-height: 44px/);
   });
 });

@@ -59,9 +59,12 @@ export function positionAge(
   position: LiveCurrentPosition,
   routeStatus: string,
   nowMs = Date.now(),
+  refreshFailed = false,
 ): { label: string; stale: boolean } | null {
   if (position.source !== "posicion" || routeStatus === "cerrado") return null;
   const ageMs = Math.max(0, nowMs - Date.parse(position.phoneTime));
+  // With no successful polls, a relative age could stay frozen indefinitely.
+  if (refreshFailed && ageMs <= STALE_AFTER_MS) return { label: "Sin actualizar", stale: true };
   if (ageMs <= LIVE_AGE_MS) return { label: "en vivo", stale: false };
   if (ageMs <= STALE_AFTER_MS) return { label: `hace ${Math.floor(ageMs / 1000)} s`, stale: false };
   return { label: `sin posición desde ${position.phoneTimeHhmi}`, stale: true };
@@ -106,8 +109,10 @@ export type RouteTrail = { routeId: number; points: TrailPoint[] };
 export type LiveMapProps = {
   routes: LiveRoute[];
   selectedRouteId: number | null;
+  refreshFailed?: boolean;
   trail?: RouteTrail | null;
-  onSelectRoute?: (routeId: number) => void;
+  day: string;
+  followedRouteId?: number | null;
   /** While following, where the map centers on every refresh; null leaves the map where it is. */
   followCenter?: [number, number] | null;
   highlightedStopId?: number | null;
@@ -256,6 +261,8 @@ export function updateMapRoutes(
   renderedRouteIdsRef: { current: Set<number> },
   nowMs = Date.now(),
   highlightedStopId: number | null = null,
+  refreshFailed = false,
+  followedRouteId: number | null = null,
 ) {
   // Remove layers and sources for routes no longer present (Regla 3)
   const currentRouteIds = new Set(routes.map((r) => r.id));
@@ -283,6 +290,7 @@ export function updateMapRoutes(
     const layerId = `route-layer-${route.id}`;
 
     if (route.geometry.length >= 2) {
+      const opacity = selectedRouteId === null ? 0.85 : selectedRouteId === route.id ? 1 : 0.65;
       const geojson = {
         type: "Feature" as const,
         properties: { routeId: route.id },
@@ -297,7 +305,7 @@ export function updateMapRoutes(
         existingSource.setData(geojson);
         if (map.getLayer(layerId)) {
           map.setPaintProperty(layerId, "line-width", selectedRouteId === route.id ? 6 : 4);
-          map.setPaintProperty(layerId, "line-opacity", selectedRouteId !== null && selectedRouteId !== route.id ? 0.4 : 0.85);
+          map.setPaintProperty(layerId, "line-opacity", opacity);
           map.setPaintProperty(layerId, "line-color", route.color);
         }
       } else if (!map.getSource(sourceId)) {
@@ -316,7 +324,7 @@ export function updateMapRoutes(
           paint: {
             "line-color": route.color,
             "line-width": selectedRouteId === route.id ? 6 : 4,
-            "line-opacity": selectedRouteId !== null && selectedRouteId !== route.id ? 0.4 : 0.85,
+            "line-opacity": opacity,
             "line-dasharray": [2, 2],
           },
         });
@@ -344,7 +352,10 @@ export function updateMapRoutes(
       markerEl.style.backgroundColor = route.color;
       markerEl.style.border = highlighted ? "4px solid #212529" : "2px solid #ffffff";
       markerEl.style.boxShadow = "0 1px 3px rgba(0,0,0,0.3)";
+      markerEl.role = "button";
+      markerEl.tabIndex = 0;
       markerEl.title = `${stop.position}. ${stop.passengerName}`;
+      markerEl.ariaLabel = `Recorrido #${route.id}, ${markerEl.title}, ${stop.placeName}`;
 
       const marker = new library.Marker({ element: markerEl })
         .setLngLat([stop.longitude, stop.latitude])
@@ -365,21 +376,14 @@ export function updateMapRoutes(
       );
 
       const vehicleEl = document.createElement("div");
-      vehicleEl.className = "live-vehicle-marker";
-      vehicleEl.style.width = "28px";
-      vehicleEl.style.height = "28px";
-      vehicleEl.style.borderRadius = "6px";
-      const age = positionAge(position, route.status, nowMs);
+      vehicleEl.className = route.id === followedRouteId ? "live-vehicle-marker live-vehicle-followed" : "live-vehicle-marker";
+      const age = positionAge(position, route.status, nowMs, refreshFailed);
       vehicleEl.style.backgroundColor = age?.stale ? STALE_MARKER_COLOR : route.color;
-      vehicleEl.style.border = "2px solid #ffffff";
-      vehicleEl.style.color = "#ffffff";
-      vehicleEl.style.display = "flex";
-      vehicleEl.style.alignItems = "center";
-      vehicleEl.style.justifyContent = "center";
-      vehicleEl.style.fontSize = "14px";
-      vehicleEl.style.boxShadow = "0 2px 5px rgba(0,0,0,0.4)";
-      vehicleEl.textContent = "🚐";
+      vehicleEl.role = "button";
+      vehicleEl.tabIndex = 0;
+      vehicleEl.textContent = `#${route.id}`;
       vehicleEl.title = `Vehículo ${route.vehicle.plate} - ${currentPositionLabel(position)}${age ? ` (${age.label})` : ""}`;
+      vehicleEl.ariaLabel = `Recorrido #${route.id}, ${vehicleEl.title}`;
 
       const marker = new library.Marker({ element: vehicleEl })
         .setLngLat([position.longitude, position.latitude])
@@ -443,14 +447,17 @@ export function LiveMap({
   routes,
   selectedRouteId,
   trail = null,
-  onSelectRoute,
+  day,
+  followedRouteId = null,
   followCenter = null,
   highlightedStopId = null,
+  refreshFailed = false,
   onManualMove,
 }: LiveMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<{ library: MapLibre; map: MapLibreMap } | null>(null);
   const markersRef = useRef<Marker[]>([]);
+  const framedDay = useRef<string | null>(null);
   const renderedRouteIdsRef = useRef<Set<number>>(new Set());
   const renderedTrailRef = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
@@ -502,8 +509,22 @@ export function LiveMap({
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     const { library, map } = mapRef.current;
-    updateMapRoutes(map, library, routes, selectedRouteId, markersRef, renderedRouteIdsRef, undefined, highlightedStopId);
-  }, [routes, ready, selectedRouteId, highlightedStopId]);
+    updateMapRoutes(map, library, routes, selectedRouteId, markersRef, renderedRouteIdsRef, undefined, highlightedStopId, refreshFailed, followedRouteId);
+
+    // Frame the whole day once. Polls and detail selection must not undo a manual pan.
+    if (framedDay.current === day || !routes.length) return;
+    const bounds = new library.LngLatBounds();
+    for (const route of routes) {
+      for (const point of route.geometry) bounds.extend(point);
+      for (const stop of route.stops) bounds.extend([stop.longitude, stop.latitude]);
+      const vehicle = routeCenter(route);
+      if (vehicle) bounds.extend(vehicle);
+    }
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, { padding: 56, maxZoom: 16, duration: 0 });
+      framedDay.current = day;
+    }
+  }, [routes, day, ready, selectedRouteId, highlightedStopId, refreshFailed, followedRouteId]);
 
   // While following, recenter on every refresh of the live data
   useEffect(() => {
@@ -525,18 +546,7 @@ export function LiveMap({
   }, [routes, ready, selectedRouteId, trail]);
 
   return (
-    <div
-      ref={container}
-      className="live-map"
-      data-testid="live-map"
-      style={{
-        width: "100%",
-        minHeight: "450px",
-        height: "55vh",
-        backgroundColor: "#e5e3df",
-        position: "relative",
-      }}
-    >
+    <div ref={container} className="live-map" data-testid="live-map">
       {!ready && !failed && (
         <div style={{ padding: "16px", color: "#666" }} data-testid="live-map-loading">
           Cargando mapa en vivo...
