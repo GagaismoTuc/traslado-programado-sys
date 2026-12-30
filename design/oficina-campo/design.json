@@ -1,0 +1,28 @@
+{
+  "title": "Oficina · Mapa en vivo",
+  "brief": "Ubicar los vehículos durante la prueba de campo, distinguir cuándo y cómo se obtuvo cada posición y consultar paradas sin perder de vista el seguimiento. Datos y calles de ejemplo.",
+  "feature": "odd/tasks/campo-visual.md",
+  "artboards": [
+    {
+      "file": "01-mapa.html",
+      "title": "Mapa y recorridos",
+      "tradeoff": "Muestra el mapa y tres recorridos a la vez. Las paradas y las marcas se consultan al desplegar cada ficha.",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "02-lista.html",
+      "title": "Comparar recorridos",
+      "tradeoff": "Alinea posiciones, pasajeros y horarios para comparar unidades. El mapa pierde altura.",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "03-foco.html",
+      "title": "Un recorrido en detalle",
+      "tradeoff": "Destaca una unidad y su próxima parada. Para comparar horarios hay que cambiar de recorrido.",
+      "width": 1280,
+      "height": 800
+    }
+  ]
+}
