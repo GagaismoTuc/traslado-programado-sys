@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <title>Prueba de campo · GPS</title>
 <style>
   :root { --ink:#102f3b; --muted:#496571; --sea:#006b60; --line:#d9e5e4; --mint:#bdf4cb; --red:#962f24 }
@@ -75,6 +76,41 @@
   [role=tooltip] { position:fixed; z-index:1; max-width:min(24rem,93vw); padding:1rem; color:white; background:var(--ink); font-size:.96rem; border-radius:.75rem; box-shadow:0 8px 22px #00142230 }
   dialog { width:min(94vw,34rem); padding:1.65rem; color:inherit; border:0; border-radius:1rem }
   dialog::backdrop { background:#051b25b8 }
+  dialog h3 { font-size:1.05rem; margin:1rem 0 .4rem }
+  #glossary, #access { max-height:calc(100dvh - 2rem); overflow:auto; overflow-wrap:normal }
+  #glossary button, #backToStep { flex:none; white-space:nowrap }
+  #access h2 { flex:1; margin:0; font-size:1.45rem }
+  #accessRole::before { content:"· " }
+  .sequence { display:flex; justify-content:space-between; align-items:center; margin:1rem 0; position:relative }
+  .sequence::before { content:""; position:absolute; width:100%; height:4px; background:var(--sea); z-index:-1 }
+  .sequence b { background:#ffcc76; border:2px solid var(--ink); border-radius:50%; font-size:.9rem;
+    width:clamp(1.9rem,9vw,2.6rem); aspect-ratio:1; display:grid; place-items:center }
+  .sequence i { background:var(--sea); color:white; border-radius:.4rem; font:bold .85rem system-ui; padding:.32rem }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:.75rem 1rem; font-size:1rem; line-height:1.4 }
+  dt { font-weight:700; color:var(--sea) }
+  dd { margin:0 }
+  .shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; margin:.75rem 0 }
+  #access a { display:flex; align-items:center; min-height:44px; border-radius:.55rem; padding:.5rem .75rem; font-size:.96rem }
+  #access a:not(.primary) { background:#eaf6ef }
+  #access a:not(.primary):hover { background:#d0efdf }
+  #access a[target]::after { content:"↗"; margin-left:auto; padding-left:.35rem }
+  #access label { display:block; font-size:1rem; font-weight:700; margin-bottom:.25rem }
+  #field { width:100%; min-width:0; font:1rem system-ui; padding:.7rem; color:var(--ink); border:1px solid #64847e; border-radius:.6rem; margin:.55rem 0 }
+  #fieldError { color:var(--red) }
+  #access .warn { font-size:.94rem; margin:1rem 0 0 }
+  @media(max-width:650px) {
+    .tools { flex:1 1 100%; justify-content:space-evenly }
+    .tools button { flex:1; padding-inline:.35rem }
+    dialog { padding:1.1rem }
+    dl { gap:.65rem; font-size:.95rem }
+  }
+  @media(max-width:440px) {
+    .tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    #access a { padding:.45rem; font-size:.9rem }
+    #accessRole { display:block; font-size:1rem; color:var(--sea); margin-top:.3rem; letter-spacing:normal }
+    #accessRole::before { content:none }
+    #glossary button, #backToStep { padding-inline:.7rem }
+  }
   #flow { width:min(95vw,62rem); padding:1rem; max-height:94dvh }
   iframe { width:100%; border:0; height:clamp(32rem,76dvh,47rem); display:block; border-radius:.8rem; margin-top:.7rem }
   .map { width:100%; max-width:32rem; display:block; margin:0 auto 1rem; background:#ecf4ef; border-radius:1rem; font:bold 15px "Segoe UI",system-ui,sans-serif; fill:var(--ink) }
@@ -127,6 +163,8 @@
     </svg>Prueba de campo
   </a>
   <div class="tools">
+    <button hidden id="showGlossary" aria-haspopup="dialog">Glosario</button>
+    <button hidden id="showAccess" aria-haspopup="dialog">Accesos</button>
     <button id="showFlow" aria-haspopup="dialog">Ver flujo</button>
     <button id="showStop" class="stop" aria-haspopup="dialog">Cortamos</button>
   </div>
@@ -420,6 +458,45 @@
     </div>
   </article>
 </main>
+<dialog id="glossary" aria-labelledby="glossary-title">
+  <span class="kicker" id="glossaryRole"></span>
+  <h2 id="glossary-title" tabindex="-1" autofocus>Glosario de la salida</h2>
+  <div class="sequence" aria-label="Orden de referencia" role="group">
+    <b>P0</b><i>E1</i><b>P1</b><i>E2</i><i>E3</i><b>P2</b><b>P0</b>
+  </div>
+  <dl>
+    <dt>Paradas</dt><dd><b>P0</b> es la base de salida y regreso. <b>P1</b> es la primera pausa y <b>P2</b> la segunda. Mirá el mapa una vez que estacionen. Confirmá que sea legal y seguro estacionar en las tres.</dd>
+    <dt>Giros</dt><dd><b>E1, E2 y E3</b> son las primeras tres esquinas donde doblan. Observalas en orden, sin parar en la esquina ni tocar el celular.</dd>
+    <dt>Celulares</dt><dd><b>A</b> Android · <b>B</b> iPhone · <b>C</b> opcional.</dd>
+    <dt>Vueltas</dt><dd>Elegí la <b>A</b> corta o la <b>B</b> larga. Cualquier celular sirve para ambas.</dd>
+    <dt>Recorrido</dt><dd>El viaje asignado en la app a cada equipo.</dd>
+    <dt>Rastro</dt><dd>Los puntos que tomó el GPS, no la línea del plan.</dd>
+    <dt>Marca</dt><dd>Un aviso de subida, entrega o ausencia.</dd>
+  </dl>
+  <div class="row">
+    <button id="glossaryAccess" aria-haspopup="dialog">Accesos</button>
+    <button id="start" class="primary">Empezar</button>
+  </div>
+</dialog>
+<dialog id="access" aria-labelledby="access-title">
+  <div class="row">
+    <h2 id="access-title">Accesos <span id="accessRole"></span></h2>
+    <button id="backToStep" autofocus>Volver</button>
+  </div>
+  <div id="roleLinks" class="shortcuts" role="navigation" aria-label="Pasos de tu rol"></div>
+  <label for="field" id="fieldLabel"></label>
+  <small id="fieldHelp">Pedile a quien prepara la prueba la dirección de hoy para tu rol. Pegá solo la dirección de confianza, sin contraseñas. Se olvida al cerrar la guía.</small>
+  <input id="field" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"
+         placeholder="https://…" aria-describedby="fieldHelp fieldError">
+  <small id="fieldError" role="status"></small>
+  <a id="openApp" hidden class="primary" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a>
+  <h3>Enlaces públicos</h3>
+  <div class="shortcuts">
+    <a href="https://www.openstreetmap.org/way/556854053" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Plaza APUNT · mapa</a>
+    <a id="report" hidden href="https://github.com/GagaismoTuc/traslado-programado-sys/issues/142" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Informe anónimo · #142</a>
+  </div>
+  <p class="warn">Abrí enlaces solo antes de salir o con el vehículo estacionado. Usá otro equipo si el celular está en prueba. No compartas ubicaciones ni accesos.</p>
+</dialog>
 <dialog id="stop" aria-labelledby="stop-title">
   <h2 id="stop-title">Interrumpí la prueba</h2>
   <p>Decí «cortamos». No sigas registrando para terminar una medición.</p>
@@ -667,10 +744,85 @@ land();
   const roles = { oficina: 'Oficina', acompanante: 'Acompañante' };
   const sections = [...document.querySelectorAll('article section')];
   const link = (role, key) => '#' + role + (key === 'puesto' ? '' : '/' + key);
+  const glossary = get('glossary'), access = get('access');
+  const shortcuts = {
+    oficina: [['puesto', 'Preparar el mapa'], ['edad', 'Continuidad'], ['seguir', 'Seguir'], ['informe', 'Informe']],
+    acompanante: [['vuelta-a', 'Vuelta A'], ['vuelta-b', 'Vuelta B'], ['inicio-gps', 'Iniciar el GPS'], ['senal', 'Si falta señal']]
+  };
+  let currentRole;
+  function showGlossary(first) {
+    get('glossaryRole').textContent = roles[currentRole];
+    get('start').textContent = first ? 'Empezar' : 'Volver al paso';
+    glossary.showModal();
+    glossary.scrollTop = 0;
+  }
+  get('showGlossary').onclick = () => showGlossary(false);
+  get('start').onclick = () => glossary.close();
+
+  // No guardamos direcciones en la URL de la guía ni en el almacenamiento del navegador.
+  const origins = new Map();
+  const field = get('field'), openApp = get('openApp');
+  function clearField() {
+    field.value = '';
+    openApp.removeAttribute('href');
+    openApp.hidden = true;
+    get('fieldError').textContent = '';
+    field.removeAttribute('aria-invalid');
+  }
+  field.oninput = () => {
+    // Comprobá la entrada completa antes de construir el enlace, incluso si el puerto es 443.
+    const match = /^https:\/\/((?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com)\/?$/i.exec(field.value);
+    const origin = match ? 'https://' + match[1].toLowerCase() : '';
+    if (origin) {
+      origins.set(currentRole, origin);
+      openApp.href = origin + (currentRole === 'oficina' ? '/live' : '/');
+    } else {
+      origins.delete(currentRole);
+      openApp.removeAttribute('href');
+    }
+    openApp.hidden = !origin;
+    const invalid = !!field.value && !origin;
+    field.setAttribute('aria-invalid', String(invalid));
+    get('fieldError').textContent = invalid
+      ? 'Usá https:// seguido de un solo nombre y .trycloudflare.com, sin puerto, ruta ni datos extra.' : '';
+  };
+  access.onclose = clearField;
+  addEventListener('pagehide', () => {
+    origins.clear();
+    clearField();
+  });
+  function showAccess() {
+    const office = currentRole === 'oficina';
+    get('accessRole').textContent = roles[currentRole];
+    get('roleLinks').replaceChildren();
+    for (const [key, label] of shortcuts[currentRole]) {
+      const a = document.createElement('a');
+      a.href = link(currentRole, key);
+      a.textContent = label;
+      a.onclick = () => access.close();
+      get('roleLinks').append(a);
+    }
+    get('report').hidden = !office;
+    get('fieldLabel').textContent = office ? 'Dirección de Oficina' : 'Dirección de Chofer';
+    openApp.textContent = office ? 'Abrir Live map' : 'Abrir la app de Chofer';
+    field.value = origins.get(currentRole) || '';
+    field.oninput();
+    access.showModal();
+  }
+  get('showAccess').onclick = showAccess;
+  get('glossaryAccess').onclick = () => { glossary.close(); showAccess(); };
+  get('backToStep').onclick = () => access.close();
+
   function showPage() {
     hideHelp();
     const [role, key] = location.hash.slice(1).split('/');
     const home = !Object.hasOwn(roles, role);
+    if (glossary.open) glossary.close();
+    if (access.open) access.close();
+    const entering = !home && role !== currentRole && !key;
+    currentRole = home ? null : role;
+    get('showGlossary').hidden = home;
+    get('showAccess').hidden = home;
     get('cover').hidden = !home;
     document.querySelector('article').hidden = home;
     get('end').href = link(home ? 'oficina' : role, 'cierre');
@@ -723,6 +875,7 @@ land();
     title.tabIndex = -1;
     title.focus();
     window.scrollTo(0, 0);
+    if (entering) showGlossary(true);
   }
   get('jump').onchange = event => {
     location.hash = event.target.value;
